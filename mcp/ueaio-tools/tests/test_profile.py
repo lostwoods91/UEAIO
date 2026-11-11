@@ -74,6 +74,15 @@ def test_missing_uproject(tmp_path):
         load(tmp_path)
 
 
+def test_run_tests_rejects_filter_and_smoke_together(tmp_path):
+    from ueaio_tools.tools.tests import run_tests
+
+    p = load(make_project(tmp_path))
+    r = run_tests(p, filter="Game.Foo.", smoke=True)
+    assert r["status"] == envelope.FAILED
+    assert "not both" in r["summary"]
+
+
 def test_log_excerpt_stays_inside_project(tmp_path):
     root = make_project(tmp_path)
     p = load(root)

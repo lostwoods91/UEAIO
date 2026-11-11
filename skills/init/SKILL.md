@@ -30,7 +30,7 @@ The script never overwrites files. Re-running init on an onboarded project is sa
 6. **Prove the loop with ueaio-tools** (never call engine executables from Bash):
    - `profile_info`: must be `ok`.
    - `build`: editor target. On failure, show the errors; fix only problems caused by init (for example the generated editor module), otherwise report them.
-   - `run_tests` with the profile's `tests.smokeFilter`. If no tests match, say so: it isn't a failure of init, but the project needs at least one smoke test under that prefix before UEAIO can validate tasks.
+   - `run_tests(smoke=true)`. If no tests match, say so: it isn't a failure of init, but the project needs at least one smoke test under that prefix before UEAIO can validate tasks.
 
 7. **Report.** Write `Reports/tasks/INIT.md` using the report format in `.ueaio/templates/report.md` (TASK `INIT — onboard <Project> to UEAIO`, with the VALIDATION section listing the build and test results). Then summarize for the user: files created, modules or plugins added, build and test status, and that nothing was committed. Offer to commit only if the user wants it, and follow the profile's `commit` checkpoint.
 

@@ -10,11 +10,16 @@ from ..profile import Profile
 from .editor import STALE_HINT, run_editor
 
 
-def run_tests(profile: Profile, filter: str | None = None, rendering: bool = False) -> dict[str, Any]:
+def run_tests(profile: Profile, filter: str | None = None, rendering: bool = False,
+              smoke: bool = False) -> dict[str, Any]:
     tests_cfg = profile.data["tests"]
-    test_filter = (filter or tests_cfg["filter"]).strip()
+    if smoke and filter:
+        return envelope.make(envelope.FAILED, "Pass either filter or smoke=true, not both.")
+    default = tests_cfg["smokeFilter"] if smoke else tests_cfg["filter"]
+    test_filter = (filter or default).strip()
     if not test_filter:
-        return envelope.make(envelope.FAILED, "No test filter given and tests.filter is empty in the profile.")
+        key = "tests.smokeFilter" if smoke else "tests.filter"
+        return envelope.make(envelope.FAILED, f"No test filter given and {key} is empty in the profile.")
 
     run_dir = runner.new_run_dir(profile.reports_dir, "qa")
     report_dir = run_dir / "automation"

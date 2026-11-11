@@ -28,8 +28,9 @@ def test_build_editor(profile):
 
 
 def test_smoke_tests(profile):
-    r = run_tests(profile, profile.data["tests"]["smokeFilter"])
+    r = run_tests(profile, smoke=True)
     assert r["status"] == "ok", r
+    assert r["filter"] == profile.data["tests"]["smokeFilter"]
     assert any(t["state"] == "Success" for t in r["tests"])
 
 

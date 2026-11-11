@@ -60,14 +60,16 @@ async def build(target: str | None = None, config: str | None = None, platform: 
 
 
 @server.tool()
-async def run_tests(filter: str | None = None, rendering: bool = False) -> dict[str, Any]:
-    """Run automation tests whose full name starts with filter, in a fresh headless editor.
+async def run_tests(filter: str | None = None, smoke: bool = False, rendering: bool = False) -> dict[str, Any]:
+    """Run automation tests in a fresh headless editor.
 
-    Defaults to tests.filter from the profile; pass tests.smokeFilter for the fast subset.
+    smoke=true runs the profile's fast smoke subset (tests.smokeFilter); use it after every task.
+    With no arguments, runs every project test (tests.filter). Pass filter to run tests whose
+    full name starts with that prefix; don't combine filter with smoke.
     Set rendering=true only for tests that need a GPU (screenshots, rendering checks).
     Build the editor target first after C++ changes.
     """
-    return await _with_profile(_run_tests, filter, rendering)
+    return await _with_profile(_run_tests, filter, rendering, smoke)
 
 
 @server.tool()

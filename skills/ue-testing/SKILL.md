@@ -8,8 +8,11 @@ description: How to run Unreal automation tests through ueaio-tools (run_tests, 
 ## Running
 
 - Build the editor target first after any C++ change (`ue-build`). A stale build makes the editor refuse to start; `run_tests` then returns a `hint` saying so.
-- `run_tests(filter=<tests.smokeFilter>)`: fast subset, after every task.
+- `run_tests(smoke=true)`: fast smoke subset (`tests.smokeFilter`), after every task.
 - `run_tests()`: everything under `tests.filter`, before closing a request.
+- `run_tests(filter="<prefix>")`: one area, e.g. the tests a task added. Don't combine with `smoke`.
+
+The tool reads the filters from the profile; there's no need to open `.ueaio/project.json`.
 - `rendering=true` only for tests that need a GPU; the default runs with `-nullrhi`.
 
 Each call starts a fresh headless editor (tens of seconds).

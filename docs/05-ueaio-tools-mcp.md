@@ -16,7 +16,7 @@
 |---|---|---|
 | `build(target?, config?, platform?)` | `<engine>/Engine/Build/BatchFiles/Build.bat <target> <platform> <config> -Project=<uproject> -WaitMutex` | status, compile/link/UHT errors with file+line, duration, log path |
 | `run_python_in_editor(script_path \| code, args?)` | warm editor via remote execution; cold fallback `UnrealEditor-Cmd <uproject> -run=pythonscript -script=<file> -unattended -nosplash` | stdout, Python exceptions, Unreal log warnings/errors raised during the call, saved packages |
-| `run_tests(filter?, rendering=false)` | `UnrealEditor-Cmd <uproject> -ExecCmds="Automation RunTests <filter>" -TestExit="Automation Test Queue Empty" -unattended -nosplash -ReportExportPath=<dir>` (+ `-nullrhi` only when `rendering=false`) | per-test pass/fail, failure messages, report path |
+| `run_tests(filter?, smoke=false, rendering=false)` (`smoke=true` uses `tests.smokeFilter`) | `UnrealEditor-Cmd <uproject> -ExecCmds="Automation RunTests <filter>" -TestExit="Automation Test Queue Empty" -unattended -nosplash -ReportExportPath=<dir>` (+ `-nullrhi` only when `rendering=false`) | per-test pass/fail, failure messages, report path |
 | `validate_assets(paths?)` | `UnrealEditor-Cmd <uproject> -run=DataValidation` (+ project validators in `<EditorModule>`) | issues per asset |
 | `query_assets(class?, path?, tags?)` | Asset Registry via the editor (warm) | list of assets with class, path, dependencies |
 | `capture_screenshot(map?, bookmarks?)` | launch `-game` with rendering on the profile map, move to each bookmark, `HighResShot` | PNG paths in `Reports/screenshots/`, optional diff against baseline |
