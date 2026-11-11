@@ -13,6 +13,7 @@ from .profile import Profile, ProfileError, load
 from .tools.build import build as _build
 from .tools.logs import log_excerpt as _log_excerpt
 from .tools.python import run_python_in_editor as _run_python
+from .tools.stub import python_api_stub as _python_api_stub
 from .tools.tests import run_tests as _run_tests
 
 INSTRUCTIONS = """\
@@ -86,6 +87,16 @@ async def run_python_in_editor(script_path: str | None = None, code: str | None 
     scripts that render (scene captures, screenshots).
     """
     return await _with_profile(_run_python, script_path, code, args, mode, rendering)
+
+
+@server.tool()
+async def python_api_stub(regenerate: bool = False) -> dict[str, Any]:
+    """Make sure Intermediate/PythonStub/unreal.py exists (the full `unreal` Python API, ~30 MB) and return its path.
+
+    Grep it for '^class <Name>(' before writing editor Python, instead of guessing APIs.
+    Generation takes a few minutes; pass regenerate=true after engine or plugin changes.
+    """
+    return await _with_profile(_python_api_stub, regenerate)
 
 
 @server.tool()

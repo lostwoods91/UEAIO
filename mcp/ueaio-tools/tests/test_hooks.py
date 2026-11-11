@@ -1,0 +1,171 @@
+"""Enforcement hooks (hooks/ueaio_hook.py), run as Claude Code runs them: JSON on stdin, decision on stdout."""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+HOOK = Path(__file__).resolve().parents[3] / "hooks" / "ueaio_hook.py"
+
+
+@pytest.fixture
+def project(tmp_path):
+    (tmp_path / ".ueaio").mkdir()
+    (tmp_path / ".ueaio" / "project.json").write_text(json.dumps({
+        "schemaVersion": 1, "name": "Game", "uproject": "Game.uproject", "engine": {"root": "C:/UE"},
+        "writeScopes": {
+            "gameplay-cpp": ["Source/Game/**", "Source/GameEditor/**"],
+            "qa-testing": ["Tests/**", "Source/**/Tests/**", "Reports/qa/**"],
+        },
+    }), encoding="utf-8")
+    return tmp_path
+
+
+def run_hook(name, data):
+    proc = subprocess.run([sys.executable, str(HOOK), name], input=json.dumps(data), capture_output=True,
+                          text=True, check=True)
+    return json.loads(proc.stdout) if proc.stdout.strip() else None
+
+
+def write(project, path, agent=None, tool="Write"):
+    data = {"hook_event_name": "PreToolUse", "tool_name": tool, "cwd": str(project),
+            "tool_input": {"file_path": str(project / path) if not Path(path).is_absolute() else path}}
+    if agent:
+        data["agent_type"] = agent
+    return run_hook("enforce-write-scope", data)
+
+
+def denied(result):
+    return bool(result) and result["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+# ---------------------------------------------------------------- enforce-write-scope
+
+def test_agent_inside_scope_allowed(project):
+    assert write(project, "Source/Game/Private/Health.cpp", "ueaio:gameplay-cpp") is None
+    assert write(project, "Source/Game/Private/Tests/HealthTest.cpp", "qa-testing", tool="Edit") is None
+
+
+def test_agent_outside_scope_denied(project):
+    r = write(project, "Config/DefaultGame.ini", "ueaio:gameplay-cpp")
+    assert denied(r) and "gameplay-cpp" in r["hookSpecificOutput"]["permissionDecisionReason"]
+    assert denied(write(project, "Source/Game/Private/Health.cpp", "ueaio:qa-testing"))
+
+
+def test_reporting_agent_may_write_its_report(project):
+    assert write(project, "Reports/tasks/T-001.md", "ueaio:gameplay-cpp") is None
+
+
+def test_unknown_agent_has_no_scope(project):
+    assert denied(write(project, "Source/Game/X.cpp", "general-purpose"))
+
+
+def test_agent_outside_project_denied(project, tmp_path_factory):
+    other = tmp_path_factory.mktemp("elsewhere") / "x.txt"
+    assert denied(write(project, str(other), "ueaio:gameplay-cpp"))
+
+
+def test_orchestrator_scope(project, tmp_path_factory):
+    assert write(project, "Tasks/T-001-health.md") is None
+    assert write(project, "Docs/ADR/ADR-0010-x.md") is None
+    assert write(project, "Reports/requests/2026-11-11-health.md") is None
+    assert denied(write(project, "Source/Game/Private/Health.cpp"))
+    assert write(project, str(tmp_path_factory.mktemp("elsewhere") / "notes.md")) is None
+
+
+def test_no_profile_no_op(tmp_path):
+    assert write(tmp_path, "Source/Game/X.cpp", "ueaio:qa-testing") is None
+
+
+# ---------------------------------------------------------------- block-binary-assets
+
+def test_binary_write_denied_even_in_scope(project):
+    data = {"tool_name": "Write", "cwd": str(project), "agent_type": "ueaio:gameplay-cpp",
+            "tool_input": {"file_path": str(project / "Content/Maps/L_Test.umap")}}
+    assert denied(run_hook("block-binary-assets", data))
+
+
+@pytest.mark.parametrize("cmd,blocked", [
+    ("rm Content/Foo.uasset", True),
+    ("Remove-Item Content\\Bar.umap", True),
+    ("git checkout -- Content/Foo.uasset", True),
+    ("echo x > Content/Foo.uasset", True),
+    ("git lfs ls-files | grep .uasset", False),
+    ("ls Content/*.uasset", False),
+    ("rm build.log", False),
+])
+def test_binary_shell(project, cmd, blocked):
+    r = run_hook("block-binary-assets", {"tool_name": "Bash", "cwd": str(project), "tool_input": {"command": cmd}})
+    assert denied(r) is blocked
+
+
+# ---------------------------------------------------------------- restrict-engine-calls
+
+@pytest.mark.parametrize("cmd,blocked", [
+    ('"C:/Program Files/Epic Games/UE_5.8/Engine/Build/BatchFiles/Build.bat" GameEditor Win64 Development', True),
+    ("UnrealEditor-Cmd.exe Game.uproject -run=pythonscript", True),
+    ("& RunUAT.bat BuildCookRun", True),
+    ("dotnet UnrealBuildTool.dll", True),
+    ("git status", False),
+    ("python -m pytest", False),
+])
+def test_engine_calls(project, cmd, blocked):
+    r = run_hook("restrict-engine-calls", {"tool_name": "PowerShell", "cwd": str(project), "tool_input": {"command": cmd}})
+    assert denied(r) is blocked
+
+
+# ---------------------------------------------------------------- require-report
+
+def stop(project, message, agent="ueaio:gameplay-cpp", active=False):
+    return run_hook("require-report", {"hook_event_name": "SubagentStop", "cwd": str(project), "agent_type": agent,
+                                       "last_assistant_message": message, "stop_hook_active": active})
+
+
+def test_report_missing_blocks(project):
+    r = stop(project, "TASK: T-001 — health\nSTATUS: SUCCESS")
+    assert r["decision"] == "block" and "Reports/tasks/T-001.md" in r["reason"]
+
+
+def test_report_without_task_line_blocks(project):
+    assert stop(project, "done!")["decision"] == "block"
+
+
+def test_report_incomplete_blocks(project):
+    (project / "Reports/tasks").mkdir(parents=True)
+    (project / "Reports/tasks/T-001.md").write_text("TASK: T-001\nSTATUS: SUCCESS\n", encoding="utf-8")
+    r = stop(project, "TASK: T-001 — health")
+    assert r["decision"] == "block" and "VALIDATION" in r["reason"]
+
+
+def test_report_ok(project):
+    (project / "Reports/tasks").mkdir(parents=True)
+    (project / "Reports/tasks/T-001.md").write_text("TASK: T-001\nSTATUS: SUCCESS\nVALIDATION: build ok\n", encoding="utf-8")
+    assert stop(project, "TASK:          T-001 — health\nSTATUS: SUCCESS") is None
+
+
+def test_report_second_stop_does_not_loop(project):
+    r = stop(project, "no report", active=True)
+    assert "decision" not in r and "systemMessage" in r
+
+
+def test_non_reporting_agents_ignored(project):
+    assert stop(project, "review text", agent="ueaio:architect-reviewer") is None
+    assert stop(project, "anything", agent="Explore") is None
+
+
+# ---------------------------------------------------------------- session-context
+
+def test_session_context_lists_open_tasks(project):
+    (project / "Tasks").mkdir()
+    (project / "Tasks/T-001-a.md").write_text("---\nid: T-001\nstatus: in_progress\n---\n", encoding="utf-8")
+    (project / "Tasks/T-002-b.md").write_text("---\nid: T-002\nstatus: done\n---\n", encoding="utf-8")
+    r = run_hook("session-context", {"hook_event_name": "SessionStart", "cwd": str(project)})
+    ctx = r["hookSpecificOutput"]["additionalContext"]
+    assert "T-001-a (in_progress)" in ctx and "T-002" not in ctx and "ueaio:orchestrate" in ctx
+
+
+def test_bad_wiring_never_fails():
+    proc = subprocess.run([sys.executable, str(HOOK), "nope"], input="{}", capture_output=True, text=True)
+    assert proc.returncode == 0

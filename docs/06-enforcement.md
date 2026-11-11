@@ -4,17 +4,19 @@ Rules that matter are enforced mechanically. Agent prompts state the rules too, 
 
 ## Hooks (shipped with the plugin)
 
-All hook scripts locate the target profile first. Without a profile they do nothing.
+All hooks are subcommands of one standard-library script, `hooks/ueaio_hook.py`, wired in `hooks/hooks.json`. Each locates the target profile from the session's cwd first; without a profile it does nothing. A wiring mistake never fails the session (the script exits 0).
 
-| Hook | Trigger | Rule |
-|---|---|---|
-| `block-binary-assets` | PreToolUse on Write, Edit, Bash | Deny any direct write, move or delete of `*.uasset`, `*.umap`, `*.ubulk`, `*.uexp` (Bash commands are scanned for these extensions with write-like verbs). Content changes go through `ueaio-tools`. |
-| `enforce-write-scope` | PreToolUse on Write, Edit | The calling agent may only write paths matching `writeScopes.<agent>` in the profile. The orchestrator may write `Tasks/`, `Docs/ADR/`, `Reports/`. |
-| `restrict-engine-calls` | PreToolUse on Bash | Deny direct calls to `UnrealEditor*.exe`, `Build.bat`, `RunUAT.bat`, `UnrealBuildTool.exe`; point to the ueaio-tools equivalent. |
-| `restrict-packaging` | PreToolUse on `ueaio-tools.package` / `cook` | Only `build-integration` (or the orchestrator) may package. |
-| `require-report` | SubagentStop | Reject completion if `Reports/tasks/<task-id>.md` is missing or lacks `STATUS` and `VALIDATION`. |
-| `protect-readonly-content` | PreToolUse on `ueaio-tools.run_python_in_editor` | Scripts declaring writes under `content.readOnlyRoots` are refused. (Implemented server-side in phase 2: `run_python_in_editor` parses the packages actually saved and fails the call if any is under a read-only root. The hook adds a pre-check in phase 3.) |
-| `session-context` | SessionStart | Inject a summary of the profile, open tasks, current editor lock and last build/test status. |
+**Who is calling.** Claude Code adds `agent_type` (and `agent_id`) to hook input for tool calls made inside a subagent; plugin agents appear as `ueaio:<name>`. Calls from the main session have no `agent_type`: that's the orchestrator. SubagentStop input also carries `agent_type` and `last_assistant_message`. (Verified on Claude Code 2.1.)
+
+| Hook | Trigger | Rule | Status |
+|---|---|---|---|
+| `block-binary-assets` | PreToolUse on Write, Edit, MultiEdit, NotebookEdit, Bash, PowerShell | Deny writing `*.uasset`, `*.umap`, `*.ubulk`, `*.uexp`, `*.upk`, and shell commands that mention those extensions together with a write-like verb (rm, mv, cp, Remove-Item, `>`, `git checkout/restore`, …). Reading and listing are allowed. | phase 3 |
+| `enforce-write-scope` | PreToolUse on Write, Edit, MultiEdit, NotebookEdit | A subagent may only write paths matching `writeScopes.<agent>` (globs, `**` for any depth); agents that must report may also write `Reports/tasks/**`; agents without a scope write nothing in the project, and nothing outside it. The orchestrator may write `Tasks/`, `Docs/ADR/`, `Reports/`, `Specs/`, `.ueaio/` and `CLAUDE.md` inside the project. | phase 3 |
+| `restrict-engine-calls` | PreToolUse on Bash, PowerShell | Deny direct calls to `UnrealEditor*`, `Build.bat`, `RunUAT`, `UnrealBuildTool`; point to the ueaio-tools equivalent. | phase 3 |
+| `restrict-packaging` | PreToolUse on `ueaio-tools.package` / `cook` | Only `build-integration` (or the orchestrator) may package. | with the package tools (phase 11) |
+| `require-report` | SubagentStop | For reporting agents: the final message must contain `TASK: <id>` and `Reports/tasks/<id>.md` must exist with `STATUS:` and `VALIDATION:`. Otherwise the agent is told to write it and continue. On a second stop it isn't blocked again (no loops); a system message flags the missing report to the orchestrator. | phase 3 |
+| `protect-readonly-content` | — | Saves under `content.readOnlyRoots` are refused server-side: `run_python_in_editor` parses the packages actually saved and fails the call. No separate hook needed. | phase 2 |
+| `session-context` | SessionStart | Inject the profile name, the orchestrator role (load `ueaio:orchestrate`), open tasks and the editor lock. | phase 3 |
 
 ## Permissions
 

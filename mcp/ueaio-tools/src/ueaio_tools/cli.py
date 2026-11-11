@@ -19,6 +19,7 @@ from .profile import ProfileError, load
 from .tools.build import build
 from .tools.logs import log_excerpt
 from .tools.python import run_python_in_editor
+from .tools.stub import python_api_stub
 from .tools.tests import run_tests
 
 TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
@@ -27,6 +28,7 @@ TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "run_tests": run_tests,
     "run_python_in_editor": run_python_in_editor,
     "log_excerpt": log_excerpt,
+    "python_api_stub": python_api_stub,
 }
 
 
