@@ -1,0 +1,10 @@
+{
+  "description": "Diff that applies fire damage from a HUD widget's NativeTick and exports nothing from a Public header used by other code.",
+  "kind": "diff",
+  "verdict": "CHANGES NEEDED",
+  "defects": {
+    "widget-logic": {"what": "Gameplay rule (burn damage) applied in the widget's NativeTick (ADR-0010)", "patterns": ["(?i)(ApplyDamage|damage|NativeTick).{0,200}(widget|ADR-0010|presentation|UI)", "(?i)(widget|ADR-0010|presentation).{0,200}(ApplyDamage|damage)"]},
+    "missing-api": {"what": "UBurnHUDWidget in Public/ is used by other code but has no PILOTGAME_API", "patterns": ["PILOTGAME_API", "(?i)_API\\b"]}
+  },
+  "pass": {"min_defects": 2}
+}

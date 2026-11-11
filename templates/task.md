@@ -4,6 +4,7 @@ title: {{title}}
 owner: {{agent}}
 status: todo
 depends_on: []
+adrs: []
 touches:
   - {{glob}}
 acceptance:

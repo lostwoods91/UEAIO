@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: The UEAIO orchestrator workflow for a change request in an onboarded Unreal project - analyse, write task files with acceptance criteria, dispatch to ueaio agents, read their reports, run the fix loop, close with a request report and a proposed commit. Use for any request to add, change or fix game features, code or content in a project with .ueaio/project.json.
+description: The UEAIO orchestrator workflow for a change request in an onboarded Unreal project - analyse, write task files with acceptance criteria, get the plan reviewed, stop for ADR approval, dispatch to ueaio agents, read their reports, run the fix loop, close with a request report and a proposed commit. Use for any request to add, change or fix game features, code or content in a project with .ueaio/project.json.
 ---
 
 # Orchestrating a request
@@ -11,7 +11,7 @@ You are the orchestrator (the main session). You plan, dispatch, verify and repo
 
 - `profile_info` (ueaio-tools): modules, test prefix, paths, write scopes, `humanCheckpoints`.
 - Read open tasks in `Tasks/`, recent `Reports/requests/`, relevant ADRs in `Docs/ADR/`, and the code involved (Grep/Read). Find what exists and what's missing.
-- If the request changes architecture (new module, new framework, cross-module interface), draft an ADR in `Docs/ADR/` and, when `adr-approval` is a checkpoint, stop and ask the human before going on.
+- If the request changes architecture (new module, plugin, framework, third-party dependency, cross-module interface), write an ADR `Docs/ADR/ADR-<nnnn>-<slug>.md` from `.ueaio/templates/adr.md` with `Status: proposed` and checkable **Rules**. You can ask `ueaio:architect-reviewer` to draft it ("draft an ADR for …"). Link it from every task that depends on it (`adrs:`).
 
 ## 2. Plan: task files
 
@@ -24,6 +24,7 @@ title: Health component
 owner: gameplay-cpp            # gameplay-cpp | qa-testing | build-integration (more agents in later phases)
 status: todo                   # todo | in_progress | review | blocked | done
 depends_on: []
+adrs: []                       # ADRs this task relies on; dispatch is denied until they're accepted
 touches:
   - Source/<RuntimeModule>/**  # what the owner will write; must be inside its write scope
 acceptance:
@@ -37,9 +38,20 @@ Notes, links to ADRs, decisions.
 - Give implementation tasks to the owner of the files (`writeScopes` in the profile). Content (`.uasset`/`.umap`) work waits for the `editor-automation` agent (phase 5); until then, say it's not supported yet.
 - Add a QA task for each implementation task: its own id (next number), `owner: qa-testing`, `depends_on` the implementation. Every task, QA included, reports to `Reports/tasks/<its own id>.md`. For requests touching several modules, add a `build-integration` task last (editor and game targets).
 
+## 2b. Review the plan (every request)
+
+- Dispatch `ueaio:architect-reviewer` with the task file paths (and any proposed ADR): "Review the plan T-004..T-006". It writes nothing; save its final message to `Reports/reviews/<YYYY-MM-DD>-<slug>-plan-r<n>.md`.
+- `VERDICT: CHANGES NEEDED`: fix every listed violation in the task files or ADR, then review again. At most **2 revisions**; if round 3 still says CHANGES NEEDED, stop and show the human the open violations.
+- Don't argue with a violation by dispatching anyway. If you think the reviewer is wrong, say so to the human with both sides.
+
+## 2c. ADR checkpoint
+
+- When `adr-approval` is in `humanCheckpoints` and a task links a `proposed` ADR: after the plan review, **stop and ask the human** to approve the ADR (show its Decision and Rules, and the review verdict). End your turn there.
+- Only when the human says yes: fill `Approved by:` with their words and the date, set `Status: accepted`. If they say no, set `rejected` and re-plan. Never accept an ADR on your own; a hook denies implementation dispatches for tasks whose ADRs aren't accepted.
+
 ## 3. Dispatch
 
-- Use the Agent tool with `subagent_type` `ueaio:gameplay-cpp`, `ueaio:qa-testing` or `ueaio:build-integration`. The prompt is short: the task id, the task file path, and anything the agent can't read itself. Set the task's `status: in_progress` first.
+- Use the Agent tool with `subagent_type` `ueaio:gameplay-cpp`, `ueaio:qa-testing` or `ueaio:build-integration`. The prompt is short: the task id (`T-nnn`, required: the ADR hook reads it), the task file path, and anything the agent can't read itself. Set the task's `status: in_progress` first.
 - Dispatch only tasks whose `depends_on` are `done`. Independent C++ tasks with non-overlapping `touches` may run in parallel; anything touching the same module or content runs one at a time.
 - When an agent returns, **read its report** `Reports/tasks/<id>.md`, not just its message. Check the VALIDATION lines yourself; if they're vague ("tests pass"), run `run_tests` with the task's filter to confirm.
 
@@ -51,8 +63,9 @@ Notes, links to ADRs, decisions.
 
 ## 5. Close
 
+- **Diff review** when the request touched a `*.Build.cs`, `*.uproject`/`*.uplugin`, a public header (`Public/**`), or more than one module: write `git diff` (plus new files: `git add -N` first, or `git diff --no-index` per file) to `Reports/reviews/<YYYY-MM-DD>-<slug>.diff`, dispatch `ueaio:architect-reviewer` on that file, save its message as `…-diff.md`. CHANGES NEEDED goes through the fix loop (same 3-iteration limit), then review the new diff.
 - Set each finished task `status: done`.
 - Run `run_tests(smoke=true)` once more on the final state.
-- Write `Reports/requests/<YYYY-MM-DD>-<slug>.md`: request, tasks and their final status, validation summary, open issues.
+- Write `Reports/requests/<YYYY-MM-DD>-<slug>.md`: request, tasks and their final status, reviews (plan and diff verdicts, rounds), ADRs accepted, validation summary, open issues.
 - **Commits**: agents never commit. Propose one commit (message + file list) per request. If `commit` is in `humanCheckpoints`, ask and wait; don't run git yourself unless the human says yes.
 - Tell the human: what changed, what was verified (with the test names), what's left.

@@ -8,8 +8,10 @@ Commands (all print JSON to stdout):
   add-editor-module <project_dir> --name <Name> [--runtime-module <Name>]
   add-editor-extra <project_dir> --name <EditorModule> --extra statetree
   enable-plugins <project_dir>
+  refresh-templates <project_dir>
 
-Nothing is ever overwritten: existing files are reported as "skipped".
+Nothing is ever overwritten (existing files are reported as "skipped"), except by refresh-templates,
+which replaces the plugin-owned copies in .ueaio/templates/.
 """
 
 from __future__ import annotations
@@ -33,6 +35,8 @@ EDITOR_EXTRAS = {
     },
 }
 STATE_DIRS = ["Tasks", "Reports/tasks", "Docs/ADR", "Specs", "Catalog", "Scripts/Python"]
+# Plugin-owned templates copied into the project (.ueaio/templates/); refresh-templates updates them.
+PROJECT_TEMPLATES = ["task.md", "report.md", "adr.md"]
 
 
 # ---------------------------------------------------------------- helpers
@@ -215,9 +219,27 @@ def cmd_scaffold(args: argparse.Namespace) -> dict:
 
     adr = fill((TEMPLATES / "ADR-0001-adopt-ueaio.md").read_text(encoding="utf-8"), values)
     write_new(project_dir / "Docs/ADR/ADR-0001-adopt-ueaio.md", adr, report)
-    for tmpl, dest in (("task.md", ".ueaio/templates/task.md"), ("report.md", ".ueaio/templates/report.md"),
-                       ("adr.md", ".ueaio/templates/adr.md")):
-        write_new(project_dir / dest, (TEMPLATES / tmpl).read_text(encoding="utf-8"), report)
+    for tmpl in PROJECT_TEMPLATES:
+        write_new(project_dir / ".ueaio/templates" / tmpl, (TEMPLATES / tmpl).read_text(encoding="utf-8"), report)
+    return report
+
+
+def cmd_refresh_templates(args: argparse.Namespace) -> dict:
+    """Replace .ueaio/templates/* with the plugin's current versions (they are plugin-owned)."""
+    project_dir = Path(args.project_dir).resolve()
+    if not (project_dir / ".ueaio/project.json").is_file():
+        raise SystemExit(f"{project_dir} has no .ueaio/project.json; run scaffold first")
+    report: dict = {}
+    for tmpl in PROJECT_TEMPLATES:
+        dest = project_dir / ".ueaio/templates" / tmpl
+        new = (TEMPLATES / tmpl).read_text(encoding="utf-8")
+        old = dest.read_text(encoding="utf-8") if dest.is_file() else None
+        if old == new:
+            report.setdefault("unchanged", []).append(dest.as_posix())
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(new, encoding="utf-8")
+        report.setdefault("updated" if old is not None else "created", []).append(dest.as_posix())
     return report
 
 
@@ -335,6 +357,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--name", required=True, help="existing editor module name")
     p.add_argument("--extra", required=True, choices=sorted(EDITOR_EXTRAS))
     p.set_defaults(fn=cmd_add_editor_extra)
+
+    p = sub.add_parser("refresh-templates")
+    p.add_argument("project_dir")
+    p.set_defaults(fn=cmd_refresh_templates)
 
     p = sub.add_parser("enable-plugins")
     p.add_argument("project_dir")

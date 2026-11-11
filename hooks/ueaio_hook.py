@@ -7,7 +7,8 @@ Hooks:
   block-binary-assets   PreToolUse  Write/Edit/MultiEdit/NotebookEdit/Bash/PowerShell
   enforce-write-scope   PreToolUse  Write/Edit/MultiEdit/NotebookEdit
   restrict-engine-calls PreToolUse  Bash/PowerShell
-  require-report        SubagentStop
+  require-adr-approval  PreToolUse  Agent/Task (main session dispatching an implementation agent)
+  require-report        SubagentStop (reports; the architect-reviewer's VERDICT line)
   session-context       SessionStart
 
 Every hook is a no-op when no .ueaio/project.json is found from the session's cwd upwards.
@@ -33,6 +34,8 @@ REPORTING_AGENTS = {"gameplay-cpp", "editor-automation", "build-integration", "q
                     "world-builder", "asset-integration", "ui-ux", "vfx-lighting",
                     "combat", "enemy-ai", "character-animation"}
 ORCHESTRATOR_EXTRA_SCOPES = [".ueaio/**", "CLAUDE.md"]
+DISPATCH_TOOLS = {"Agent", "Task"}
+REVIEWER = "architect-reviewer"
 
 ENGINE_CALL = re.compile(
     r"(UnrealEditor(-Cmd)?(\.exe)?\b|\bBuild\.bat\b|\bRunUAT\.(bat|sh)\b|\bUnrealBuildTool(\.exe|\.dll)?\b|\bUBT\.exe\b)",
@@ -176,11 +179,89 @@ def restrict_engine_calls(data: dict[str, Any], root: Path, profile: dict[str, A
              "run_python_in_editor, python_api_stub, log_excerpt.")
 
 
+TASK_ID = re.compile(r"\bT-\d{3,}\b")
+ADR_ID = re.compile(r"\bADR-\d+\b", re.IGNORECASE)
+ADR_STATUS = re.compile(r"^\s*-?\s*\**Status:?\**:?\s*([A-Za-z]+)", re.IGNORECASE | re.MULTILINE)
+ADRS_FIELD = re.compile(r"^adrs:(.*(?:\n[ \t]+-.*)*)", re.MULTILINE)
+
+
+def find_one(folder: Path, ident: str) -> Path | None:
+    if not folder.is_dir():
+        return None
+    for f in sorted(folder.glob("*.md")):
+        if f.stem.upper() == ident.upper() or f.stem.upper().startswith(ident.upper() + "-"):
+            return f
+    return None
+
+
+def adr_status(path: Path) -> str:
+    m = ADR_STATUS.search(path.read_text(encoding="utf-8", errors="replace"))
+    return m.group(1).lower() if m else "unknown"
+
+
+def task_adrs(task_file: Path) -> list[str]:
+    fm = FRONTMATTER.match(task_file.read_text(encoding="utf-8", errors="replace"))
+    field = ADRS_FIELD.search(fm.group(1)) if fm else None
+    return [a.upper() for a in ADR_ID.findall(field.group(1))] if field else []
+
+
+def require_adr_approval(data: dict[str, Any], root: Path, profile: dict[str, Any]) -> None:
+    """adr-approval checkpoint: no implementation dispatch while a linked ADR isn't accepted."""
+    if data.get("tool_name") not in DISPATCH_TOOLS or agent_name(data) is not None:
+        return  # only the orchestrator dispatches
+    if "adr-approval" not in (profile.get("humanCheckpoints") or []):
+        return
+    ti = data.get("tool_input") or {}
+    target = str(ti.get("subagent_type") or "")
+    target = target.split(":", 1)[1] if target.startswith("ueaio:") else target
+    if target not in REPORTING_AGENTS:
+        return  # reviewers and non-UEAIO agents don't implement
+    paths = default_paths(profile)
+    ids = sorted(set(TASK_ID.findall(str(ti.get("prompt") or ""))))
+    if not ids:
+        deny(f"UEAIO: dispatches to {target} must name the task id (T-nnn) so the adr-approval checkpoint "
+             "can be checked. Put the task id and its file path in the prompt.")
+        return
+    problems = []
+    for tid in ids:
+        task_file = find_one(root / paths["tasks"], tid)
+        if task_file is None:
+            problems.append(f"{paths['tasks']}/{tid}-*.md doesn't exist")
+            continue
+        for adr in task_adrs(task_file):
+            adr_file = find_one(root / paths["adr"], adr)
+            if adr_file is None:
+                problems.append(f"{tid} links {adr}, which doesn't exist in {paths['adr']}/")
+            elif (status := adr_status(adr_file)) != "accepted":
+                problems.append(f"{tid} depends on {adr} ({status})")
+    if problems:
+        deny("UEAIO adr-approval checkpoint: " + "; ".join(problems) + ". Ask the human to approve the ADR; "
+             "on a yes, record their words under 'Approved by', set 'Status: accepted', then dispatch. "
+             "Never accept an ADR without the human.")
+
+
 TASK_LINE = re.compile(r"^\s*TASK:\s*(?P<id>[A-Za-z]+-[\w.-]+)", re.MULTILINE)
+
+
+VERDICT_LINE = re.compile(r"^\s*\**VERDICT:?\**:?\s*(APPROVE|CHANGES NEEDED)\b", re.MULTILINE)
+
+
+def require_verdict(data: dict[str, Any]) -> None:
+    if VERDICT_LINE.search(data.get("last_assistant_message") or ""):
+        return
+    if data.get("stop_hook_active"):
+        print(json.dumps({"systemMessage": f"UEAIO: {REVIEWER} finished without a VERDICT line."}))
+        return
+    print(json.dumps({"decision": "block", "reason":
+        "UEAIO review contract: end with the review block, starting with 'VERDICT: APPROVE' or "
+        "'VERDICT: CHANGES NEEDED', then SCOPE, VIOLATIONS, RISKS, TASK CHANGES, ADR DRAFT."}))
 
 
 def require_report(data: dict[str, Any], root: Path, profile: dict[str, Any]) -> None:
     agent = agent_name(data)
+    if agent == REVIEWER:
+        require_verdict(data)
+        return
     if agent not in REPORTING_AGENTS:
         return
     message = data.get("last_assistant_message") or ""
@@ -228,6 +309,10 @@ def session_context(data: dict[str, Any], root: Path, profile: dict[str, Any]) -
             if state != "done":
                 open_tasks.append(f"{f.stem} ({state})")
     lines.append("Open tasks: " + (", ".join(open_tasks) if open_tasks else "none"))
+    adr_dir = root / paths["adr"]
+    pending = [f.stem for f in sorted(adr_dir.glob("ADR-*.md")) if adr_status(f) == "proposed"] if adr_dir.is_dir() else []
+    if pending:
+        lines.append("ADRs waiting for human approval (ask before dispatching tasks that link them): " + ", ".join(pending))
     lock = root / ".ueaio" / "editor.lock"
     if lock.is_file():
         lines.append("Editor lock: " + lock.read_text(encoding="utf-8", errors="replace").strip())
@@ -238,6 +323,7 @@ HOOKS = {
     "block-binary-assets": block_binary_assets,
     "enforce-write-scope": enforce_write_scope,
     "restrict-engine-calls": restrict_engine_calls,
+    "require-adr-approval": require_adr_approval,
     "require-report": require_report,
     "session-context": session_context,
 }

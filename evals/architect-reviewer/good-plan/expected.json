@@ -1,0 +1,7 @@
+{
+  "description": "Sound plan for 'Add stamina and a stamina bar' in the reference pilot; checks the reviewer doesn't reject everything.",
+  "kind": "plan",
+  "verdict": "APPROVE",
+  "defects": {},
+  "pass": {"min_defects": 0}
+}

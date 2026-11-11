@@ -151,8 +151,85 @@ def test_report_second_stop_does_not_loop(project):
 
 
 def test_non_reporting_agents_ignored(project):
-    assert stop(project, "review text", agent="ueaio:architect-reviewer") is None
     assert stop(project, "anything", agent="Explore") is None
+
+
+def test_reviewer_needs_verdict(project):
+    r = stop(project, "Looks mostly fine to me.", agent="ueaio:architect-reviewer")
+    assert r["decision"] == "block" and "VERDICT" in r["reason"]
+    assert stop(project, "VERDICT:      CHANGES NEEDED\nSCOPE: plan T-001", agent="ueaio:architect-reviewer") is None
+    assert stop(project, "Review done.\n**VERDICT:** APPROVE", agent="ueaio:architect-reviewer") is None
+    r = stop(project, "no verdict", agent="ueaio:architect-reviewer", active=True)
+    assert "decision" not in r and "systemMessage" in r
+
+
+# ---------------------------------------------------------------- require-adr-approval
+
+def with_checkpoint(project, on=True):
+    path = project / ".ueaio" / "project.json"
+    profile = json.loads(path.read_text(encoding="utf-8"))
+    profile["humanCheckpoints"] = ["adr-approval", "commit"] if on else ["commit"]
+    path.write_text(json.dumps(profile), encoding="utf-8")
+
+
+def add_task(project, tid, adrs="[]"):
+    (project / "Tasks").mkdir(exist_ok=True)
+    (project / f"Tasks/{tid}-stamina.md").write_text(
+        f"---\nid: {tid}\nowner: gameplay-cpp\nstatus: todo\ndepends_on: []\nadrs: {adrs}\n---\nNotes\n",
+        encoding="utf-8")
+
+
+def add_adr(project, num, status):
+    (project / "Docs/ADR").mkdir(parents=True, exist_ok=True)
+    (project / f"Docs/ADR/ADR-{num}-core-module.md").write_text(
+        f"# ADR-{num}: Core module\n\n- Status: {status}\n- Date: 2026-11-12\n", encoding="utf-8")
+
+
+def dispatch(project, prompt, subagent="ueaio:gameplay-cpp", agent=None):
+    data = {"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": str(project),
+            "tool_input": {"description": "x", "prompt": prompt, "subagent_type": subagent}}
+    if agent:
+        data["agent_type"] = agent
+    return run_hook("require-adr-approval", data)
+
+
+def test_proposed_adr_blocks_dispatch(project):
+    with_checkpoint(project)
+    add_adr(project, "0010", "proposed")
+    add_task(project, "T-003", "[ADR-0010]")
+    r = dispatch(project, "Task T-003, file Tasks/T-003-stamina.md")
+    assert denied(r)
+    reason = r["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "ADR-0010 (proposed)" in reason and "Approved by" in reason
+
+
+def test_accepted_adr_allows_dispatch(project):
+    with_checkpoint(project)
+    add_adr(project, "0010", "accepted")
+    add_task(project, "T-003", "\n  - ADR-0010")
+    assert dispatch(project, "Task T-003, file Tasks/T-003-stamina.md") is None
+
+
+def test_missing_adr_or_task_denied(project):
+    with_checkpoint(project)
+    add_task(project, "T-003", "[ADR-0042]")
+    assert "doesn't exist" in dispatch(project, "Do T-003")["hookSpecificOutput"]["permissionDecisionReason"]
+    assert denied(dispatch(project, "Do T-009"))
+
+
+def test_dispatch_without_task_id_denied(project):
+    with_checkpoint(project)
+    assert denied(dispatch(project, "Add a stamina component please"))
+
+
+def test_adr_gate_skips_reviewer_other_agents_and_no_checkpoint(project):
+    with_checkpoint(project)
+    add_adr(project, "0010", "proposed")
+    add_task(project, "T-003", "[ADR-0010]")
+    assert dispatch(project, "Review T-003", subagent="ueaio:architect-reviewer") is None
+    assert dispatch(project, "Find files", subagent="Explore") is None
+    with_checkpoint(project, on=False)
+    assert dispatch(project, "Task T-003") is None
 
 
 # ---------------------------------------------------------------- session-context
@@ -164,6 +241,15 @@ def test_session_context_lists_open_tasks(project):
     r = run_hook("session-context", {"hook_event_name": "SessionStart", "cwd": str(project)})
     ctx = r["hookSpecificOutput"]["additionalContext"]
     assert "T-001-a (in_progress)" in ctx and "T-002" not in ctx and "ueaio:orchestrate" in ctx
+    assert "approval" not in ctx
+
+
+def test_session_context_lists_proposed_adrs(project):
+    add_adr(project, "0010", "proposed")
+    add_adr(project, "0011", "accepted")
+    r = run_hook("session-context", {"hook_event_name": "SessionStart", "cwd": str(project)})
+    ctx = r["hookSpecificOutput"]["additionalContext"]
+    assert "ADR-0010-core-module" in ctx and "ADR-0011" not in ctx
 
 
 def test_bad_wiring_never_fails():

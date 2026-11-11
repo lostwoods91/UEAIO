@@ -13,8 +13,9 @@ Every request follows the same repeatable process. State lives in files in the t
 ### 2. Planning (orchestrator + architect-reviewer)
 
 - Write a plan: tasks, owner agent, dependencies, acceptance criteria, files/packages each task will touch.
-- If architecture changes, draft an ADR. At the `adr-approval` checkpoint, wait for the human.
-- `architect-reviewer` checks the plan; the orchestrator revises until approved.
+- If architecture changes, draft an ADR (`Status: proposed`, with checkable **Rules**) and link it from the tasks (`adrs:`).
+- `architect-reviewer` checks every plan; the review is saved to `Reports/reviews/`. On CHANGES NEEDED the orchestrator revises, at most twice, then escalates to the human.
+- At the `adr-approval` checkpoint the orchestrator stops and asks; on a yes it records the human's words under **Approved by** and sets `accepted`. A hook denies implementation dispatches for tasks whose ADRs aren't accepted.
 
 ### 3. Implementation (agents)
 
@@ -46,6 +47,7 @@ The loop continues until acceptance criteria pass or the task is reported BLOCKE
 
 ### 8. Close (orchestrator)
 
+- Risky diffs (`Build.cs`, `.uproject`/`.uplugin`, public headers, more than one module) get a diff review by `architect-reviewer`; CHANGES NEEDED goes through the fix loop.
 - Update the task status, ADRs, known issues list.
 - Write the request summary report.
 - Propose a commit (checkpoint `commit`).
@@ -87,6 +89,7 @@ title: Stamina cost for dodge
 owner: gameplay-cpp
 status: todo | in_progress | review | blocked | done
 depends_on: [T-011]
+adrs: [ADR-0012]          # ADRs the task relies on; must be accepted before dispatch
 touches:
   - Source/<RuntimeModule>/Combat/**
 acceptance:

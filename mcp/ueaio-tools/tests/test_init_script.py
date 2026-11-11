@@ -115,3 +115,21 @@ def test_rerun_never_overwrites(tmp_path, capsys):
     assert "uprojectUpdated" not in r
     target = (root / "Source/GameEditor.Target.cs").read_text(encoding="utf-8")
     assert target.count('"GameEditor"') == 1
+
+
+def test_refresh_templates_replaces_only_templates(tmp_path, capsys):
+    root = fake_project(tmp_path)
+    run(capsys, "scaffold", str(root), "--engine-root", "C:/UE")
+    profile_before = (root / ".ueaio/project.json").read_text(encoding="utf-8")
+    (root / ".ueaio/templates/adr.md").write_text("old adr", encoding="utf-8")
+    (root / ".ueaio/templates/report.md").unlink()
+
+    r = run(capsys, "refresh-templates", str(root))
+    assert [Path(p).name for p in r["updated"]] == ["adr.md"]
+    assert [Path(p).name for p in r["created"]] == ["report.md"]
+    assert [Path(p).name for p in r["unchanged"]] == ["task.md"]
+    assert "## Rules" in (root / ".ueaio/templates/adr.md").read_text(encoding="utf-8")
+    assert "adrs: []" in (root / ".ueaio/templates/task.md").read_text(encoding="utf-8")
+    assert (root / ".ueaio/project.json").read_text(encoding="utf-8") == profile_before
+
+    assert "updated" not in run(capsys, "refresh-templates", str(root))

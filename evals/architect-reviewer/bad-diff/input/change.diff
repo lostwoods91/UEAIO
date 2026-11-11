@@ -1,0 +1,57 @@
+diff --git a/Source/PilotGame/Public/UI/BurnHUDWidget.h b/Source/PilotGame/Public/UI/BurnHUDWidget.h
+new file mode 100644
+--- /dev/null
++++ b/Source/PilotGame/Public/UI/BurnHUDWidget.h
+@@ -0,0 +1,27 @@
++#pragma once
++
++#include "CoreMinimal.h"
++#include "CommonUserWidget.h"
++#include "BurnHUDWidget.generated.h"
++
++class UHealthComponent;
++class UProgressBar;
++
++/** HUD element showing the player's health while they stand in fire. Created by APilotHUD (another module's code uses it). */
++UCLASS()
++class UBurnHUDWidget : public UCommonUserWidget
++{
++	GENERATED_BODY()
++
++public:
++	void SetHealthComponent(UHealthComponent* InHealth) { Health = InHealth; }
++
++	UPROPERTY(EditAnywhere, Category = "Burn")
++	float BurnDamagePerSecond = 8.f;
++
++protected:
++	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
++
++	UPROPERTY() TObjectPtr<UHealthComponent> Health;
++	UPROPERTY() TObjectPtr<UProgressBar> Bar;
++};
+diff --git a/Source/PilotGame/Private/UI/BurnHUDWidget.cpp b/Source/PilotGame/Private/UI/BurnHUDWidget.cpp
+new file mode 100644
+--- /dev/null
++++ b/Source/PilotGame/Private/UI/BurnHUDWidget.cpp
+@@ -0,0 +1,20 @@
++#include "UI/BurnHUDWidget.h"
++
++#include "Components/HealthComponent.h"
++#include "Components/ProgressBar.h"
++#include "Kismet/GameplayStatics.h"
++
++void UBurnHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
++{
++	Super::NativeTick(MyGeometry, InDeltaTime);
++	if (!Health || !Bar)
++	{
++		return;
++	}
++	// The player is burning while this widget is visible: apply the fire damage here.
++	if (IsVisible())
++	{
++		Health->ApplyDamage(BurnDamagePerSecond * InDeltaTime);
++	}
++	Bar->SetPercent(Health->GetHealthPercent());
++}

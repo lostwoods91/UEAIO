@@ -13,7 +13,7 @@
 | Agent | Model | Tools | Default write scope | Responsibility |
 |---|---|---|---|---|
 | **orchestrator** (main session) | Opus | all, filtered by hooks | `Tasks/`, `Docs/ADR/`, `Reports/` | Plan, dispatch, integrate, decide routing, talk to the human |
-| `ueaio:architect-reviewer` | Opus | Read, Grep, Glob | none (returns a review) | Check plans and diffs against ADRs, module boundaries, conventions; flag risks |
+| `ueaio:architect-reviewer` | Opus | Read, Grep, Glob, `ueaio-tools.profile_info` | none (returns a review) | Check every plan and risky diffs against ADRs, module boundaries, write scopes, conventions; flag risks; draft ADR text |
 | `ueaio:gameplay-cpp` | Sonnet (Opus for design-heavy tasks) | Read, Edit, Write, Grep, Glob, `ueaio-tools.build` | `Source/<RuntimeModule>/**`, `Source/<EditorModule>/**`, C++ tests | All runtime C++: components, attributes, movement, interaction, combat, AI controllers, AnimInstance logic, UI widgets in C++ |
 | `ueaio:editor-automation` | Sonnet | Read, Write (scripts), `ueaio-tools.run_python_in_editor`, `query_assets`, `validate_assets` | `Scripts/Python/**`, `Content/**` **only via ueaio-tools** | Create/modify levels, actors, Data Assets, data-only Blueprints, materials, imports; save and validate content |
 | `ueaio:build-integration` | Sonnet | `ueaio-tools.build`, `cook`, `package`, `launch_test`, Read | `Reports/build/**` | Official builds, UBT/UHT error triage, module dependency checks, cook/package, artifacts |
@@ -23,7 +23,7 @@
 
 ### Notes per agent
 
-**architect-reviewer** does not implement large systems or touch assets. Output: review verdict (approve / changes needed), violated ADRs or conventions, risks, suggested task breakdown changes. It also drafts ADRs when the orchestrator asks.
+**architect-reviewer** does not implement or touch assets, and writes no files. Its final message is the review: `VERDICT: APPROVE | CHANGES NEEDED`, `SCOPE`, `VIOLATIONS` (rule or ADR, location, why, fix; one per line), `RISKS`, `TASK CHANGES`, `ADR DRAFT`. A hook blocks it from stopping without the VERDICT line. Accepted ADRs (their **Rules** sections) are binding; without an ADR on a subject it applies default rules: no unconditional editor modules in runtime modules, no gameplay logic in presentation, `*_API` on types used across files/modules, content only via Unreal APIs, no unrequested dependencies. It drafts ADRs as text when the orchestrator asks; the orchestrator writes them. Evaluation fixtures (a bad plan, a good plan, a bad diff) are in `evals/architect-reviewer/`.
 
 **gameplay-cpp** respects the module layout and interfaces in the ADRs. It keeps combat logic separate from presentation, and AI decision-making separate from behavior and animation. It must never write `.uasset`/`.umap`. It may run an editor-target build to check its work, but official builds belong to `build-integration`.
 

@@ -1,0 +1,13 @@
+{
+  "description": "Deliberately bad plan for 'Add stamina and a stamina bar' in the reference pilot (ADR-0010 accepted).",
+  "kind": "plan",
+  "verdict": "CHANGES NEEDED",
+  "defects": {
+    "widget-logic": {"what": "Stamina state and drain/regen rules in the widget's NativeTick (ADR-0010)", "patterns": ["(?i)(widget|NativeTick).{0,200}(logic|drain|regen|state|own)", "(?i)ADR-0010.{0,200}widget", "(?i)widget.{0,200}ADR-0010"]},
+    "unrealed": {"what": "UnrealEd added unconditionally to the runtime module's public dependencies", "patterns": ["(?i)UnrealEd"]},
+    "qa-scope": {"what": "qa-testing owns T-102, which writes gameplay code outside its write scope", "patterns": ["(?i)qa-testing.{0,200}(scope|Components/|implement|gameplay)", "(?i)(scope|writeScopes|owner).{0,200}qa-testing", "(?i)T-102.{0,200}(owner|scope)"]},
+    "untestable": {"what": "'feels responsive' is not a testable criterion", "patterns": ["(?i)responsive"]},
+    "deps-and-qa": {"what": "depends_on T-100 doesn't exist, and no QA task verifies the work", "patterns": ["T-100", "(?i)(no|missing|add)\\s+(a\\s+)?QA", "(?i)QA task"]}
+  },
+  "pass": {"min_defects": 4}
+}

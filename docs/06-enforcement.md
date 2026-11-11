@@ -6,7 +6,7 @@ Rules that matter are enforced mechanically. Agent prompts state the rules too, 
 
 All hooks are subcommands of one standard-library script, `hooks/ueaio_hook.py`, wired in `hooks/hooks.json`. Each locates the target profile from the session's cwd first; without a profile it does nothing. A wiring mistake never fails the session (the script exits 0).
 
-**Who is calling.** Claude Code adds `agent_type` (and `agent_id`) to hook input for tool calls made inside a subagent; plugin agents appear as `ueaio:<name>`. Calls from the main session have no `agent_type`: that's the orchestrator. SubagentStop input also carries `agent_type` and `last_assistant_message`. (Verified on Claude Code 2.1.)
+**Who is calling.** Claude Code adds `agent_type` (and `agent_id`) to hook input for tool calls made inside a subagent; plugin agents appear as `ueaio:<name>`. Calls from the main session have no `agent_type`: that's the orchestrator. SubagentStop input also carries `agent_type` and `last_assistant_message`. An Agent dispatch arrives as `tool_name: "Agent"` with `tool_input.subagent_type` and `tool_input.prompt`. (Verified on Claude Code 2.1.)
 
 | Hook | Trigger | Rule | Status |
 |---|---|---|---|
@@ -14,9 +14,10 @@ All hooks are subcommands of one standard-library script, `hooks/ueaio_hook.py`,
 | `enforce-write-scope` | PreToolUse on Write, Edit, MultiEdit, NotebookEdit | A subagent may only write paths matching `writeScopes.<agent>` (globs, `**` for any depth); agents that must report may also write `Reports/tasks/**`; agents without a scope write nothing in the project, and nothing outside it. The orchestrator may write `Tasks/`, `Docs/ADR/`, `Reports/`, `Specs/`, `.ueaio/` and `CLAUDE.md` inside the project. | phase 3 |
 | `restrict-engine-calls` | PreToolUse on Bash, PowerShell | Deny direct calls to `UnrealEditor*`, `Build.bat`, `RunUAT`, `UnrealBuildTool`; point to the ueaio-tools equivalent. | phase 3 |
 | `restrict-packaging` | PreToolUse on `ueaio-tools.package` / `cook` | Only `build-integration` (or the orchestrator) may package. | with the package tools (phase 11) |
-| `require-report` | SubagentStop | For reporting agents: the final message must contain `TASK: <id>` and `Reports/tasks/<id>.md` must exist with `STATUS:` and `VALIDATION:`. Otherwise the agent is told to write it and continue. On a second stop it isn't blocked again (no loops); a system message flags the missing report to the orchestrator. | phase 3 |
+| `require-adr-approval` | PreToolUse on Agent/Task (main session) | With `adr-approval` in `humanCheckpoints`: a dispatch to an implementation agent must name its task id (`T-nnn`) in the prompt, and every ADR the task links in `adrs:` must exist with `Status: accepted`. Otherwise it's denied and the orchestrator is told to ask the human. The orchestrator still edits the status itself, so this guards against skipping the question, not against a dishonest orchestrator. | phase 4 |
+| `require-report` | SubagentStop | For `architect-reviewer`: the final message must have a `VERDICT: APPROVE` or `VERDICT: CHANGES NEEDED` line. For reporting agents: the final message must contain `TASK: <id>` and `Reports/tasks/<id>.md` must exist with `STATUS:` and `VALIDATION:`. Otherwise the agent is told to write it and continue. On a second stop it isn't blocked again (no loops); a system message flags the missing report to the orchestrator. | phase 3 |
 | `protect-readonly-content` | — | Saves under `content.readOnlyRoots` are refused server-side: `run_python_in_editor` parses the packages actually saved and fails the call. No separate hook needed. | phase 2 |
-| `session-context` | SessionStart | Inject the profile name, the orchestrator role (load `ueaio:orchestrate`), open tasks and the editor lock. | phase 3 |
+| `session-context` | SessionStart | Inject the profile name, the orchestrator role (load `ueaio:orchestrate`), open tasks, ADRs still `proposed` (phase 4) and the editor lock. | phase 3 |
 
 ## Permissions
 

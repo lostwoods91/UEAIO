@@ -14,7 +14,7 @@ How to work on UEAIO itself and try it on a target project.
 .claude-plugin/plugin.json      plugin manifest
 .claude-plugin/marketplace.json local marketplace (install from this folder)
 .mcp.json                       registers ueaio-tools (uv run --project mcp/ueaio-tools)
-agents/                         gameplay-cpp, qa-testing, build-integration (phase 3)
+agents/                         gameplay-cpp, qa-testing, build-integration (phase 3), architect-reviewer (phase 4)
 skills/orchestrate/             the orchestrator's request workflow
 skills/init/                    ueaio:init skill + scripts/ueaio_init.py (stdlib only)
 skills/ue-build, ue-testing/    how agents use build / run_tests
@@ -22,6 +22,7 @@ skills/unreal-python/           proven content recipes (phase 2)
 rules/                          build and testing rules
 hooks/                          hooks.json + ueaio_hook.py (enforcement, stdlib only)
 mcp/ueaio-tools/                MCP server (Python, uv project)
+evals/architect-reviewer/       reviewer fixtures (bad plan, good plan, bad diff) + run_eval.py
 templates/                      profile schema + template, task/report/ADR templates, editor module skeleton
                                 (with <EditorModule>Library Python helpers) and optional extras (editor-module-extras/statetree)
 ```
@@ -60,4 +61,7 @@ UEAIO_PILOT=D:/Dev/UEAIOPilot uv run pytest -m engine
 - **Python output**: only `LogPython` lines printed after the commandlet's "Running Python script" marker are returned, so engine start-up scripts don't pollute `output`.
 - **run_python_in_editor modes** (phase 2): `commandlet` (default) or `editor` (full headless editor via `-ExecutePythonScript`, wrapped so it always quits); `rendering=true` drops `-nullrhi`. Saved packages are parsed from `LogSavePackage: Moving output files for package:` lines.
 - **Hook input identifies subagents** (verified phase 3): `agent_type` is present for subagent tool calls and absent for the main session; see docs/06.
+- **Agent dispatch hook input** (verified phase 4): `tool_name` is `Agent`, with `tool_input.subagent_type` (`ueaio:<name>`) and `tool_input.prompt`; `require-adr-approval` reads the task id from the prompt.
+- **Reviewer evals**: `python evals/architect-reviewer/run_eval.py <fixture> --project <UE project> [--config-dir <dir>]` runs a headless `claude -p` that dispatches the reviewer on the fixture and scores its VERDICT and VIOLATIONS against `expected.json` (regexes per planted defect).
+- **Template updates**: `ueaio_init.py refresh-templates <project>` replaces `.ueaio/templates/*` (plugin-owned) after the plugin's templates change.
 - Hooks run with `python` from `PATH` (3.11+).
