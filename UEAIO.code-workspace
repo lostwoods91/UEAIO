@@ -1,0 +1,85 @@
+{
+  "folders": [
+    { "name": "UEAIO", "path": "." },
+    { "name": "ueaio-tools (MCP server)", "path": "mcp/ueaio-tools" }
+  ],
+  "settings": {
+    "files.exclude": {
+      "**/__pycache__": true,
+      "**/.pytest_cache": true,
+      "**/*.pyc": true
+    },
+    "search.exclude": {
+      "**/.venv": true,
+      "**/uv.lock": true
+    },
+    "files.associations": {
+      "*.md": "markdown"
+    },
+    "files.insertFinalNewline": true,
+    "files.trimTrailingWhitespace": true,
+    "editor.rulers": [100],
+
+    "python.defaultInterpreterPath": "${workspaceFolder:ueaio-tools (MCP server)}/.venv/Scripts/python.exe",
+    "python.analysis.extraPaths": ["mcp/ueaio-tools/src"],
+    "python.testing.pytestEnabled": true,
+    "python.testing.unittestEnabled": false,
+    "python.testing.cwd": "${workspaceFolder:ueaio-tools (MCP server)}",
+    "python.testing.pytestArgs": ["tests"],
+
+    "[python]": {
+      "editor.tabSize": 4,
+      "editor.formatOnSave": false
+    },
+    "[json]": { "editor.tabSize": 2 },
+    "[jsonc]": { "editor.tabSize": 2 }
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "ueaio-tools: sync deps",
+        "type": "shell",
+        "command": "uv sync",
+        "options": { "cwd": "${workspaceFolder:ueaio-tools (MCP server)}" },
+        "problemMatcher": []
+      },
+      {
+        "label": "ueaio-tools: test",
+        "type": "shell",
+        "command": "uv run pytest",
+        "options": { "cwd": "${workspaceFolder:ueaio-tools (MCP server)}" },
+        "group": { "kind": "test", "isDefault": true },
+        "problemMatcher": []
+      },
+      {
+        "label": "ueaio-tools: test (engine, needs UEAIO_PILOT)",
+        "type": "shell",
+        "command": "uv run pytest -m engine",
+        "options": { "cwd": "${workspaceFolder:ueaio-tools (MCP server)}" },
+        "group": "test",
+        "problemMatcher": []
+      },
+      {
+        "label": "ueaio-tools: run MCP server",
+        "type": "shell",
+        "command": "uv run ueaio-tools",
+        "options": {
+          "cwd": "${workspaceFolder:ueaio-tools (MCP server)}",
+          "env": { "UEAIO_PLUGIN_ROOT": "${workspaceFolder:UEAIO}" }
+        },
+        "isBackground": true,
+        "problemMatcher": []
+      }
+    ]
+  },
+  "extensions": {
+    "recommendations": [
+      "ms-python.python",
+      "ms-python.vscode-pylance",
+      "charliermarsh.ruff",
+      "tamasfe.even-better-toml",
+      "yzhang.markdown-all-in-one"
+    ]
+  }
+}
