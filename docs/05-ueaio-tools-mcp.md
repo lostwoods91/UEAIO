@@ -15,7 +15,7 @@
 | Tool | Underlying call | Returns |
 |---|---|---|
 | `build(target?, config?, platform?)` | `<engine>/Engine/Build/BatchFiles/Build.bat <target> <platform> <config> -Project=<uproject> -WaitMutex` | status, compile/link/UHT errors with file+line, duration, log path |
-| `run_python_in_editor(script_path \| code, args?)` | warm editor via remote execution; cold fallback `UnrealEditor-Cmd <uproject> -run=pythonscript -script=<file> -unattended -nosplash` | stdout, Python exceptions, Unreal log warnings/errors raised during the call, saved packages |
+| `run_python_in_editor(script_path \| code, args?, mode=commandlet\|editor, rendering=false)` | warm editor via remote execution (phase 5); today cold: `mode=commandlet` runs `UnrealEditor-Cmd <uproject> -run=pythonscript -script=<file>`, `mode=editor` starts the full headless editor with `-ExecutePythonScript` and quits after the script; `rendering=true` drops `-nullrhi` | script `print()` output, Python exceptions, Unreal log errors raised during the call, `saved_packages`; saves under `content.readOnlyRoots` fail the call |
 | `run_tests(filter?, smoke=false, rendering=false)` (`smoke=true` uses `tests.smokeFilter`) | `UnrealEditor-Cmd <uproject> -ExecCmds="Automation RunTests <filter>" -TestExit="Automation Test Queue Empty" -unattended -nosplash -ReportExportPath=<dir>` (+ `-nullrhi` only when `rendering=false`) | per-test pass/fail, failure messages, report path |
 | `validate_assets(paths?)` | `UnrealEditor-Cmd <uproject> -run=DataValidation` (+ project validators in `<EditorModule>`) | issues per asset |
 | `query_assets(class?, path?, tags?)` | Asset Registry via the editor (warm) | list of assets with class, path, dependencies |
@@ -27,6 +27,8 @@
 | `log_excerpt(log_path, pattern?)` | — | filtered lines from a saved log |
 
 Later: `blender_run(script)` for DCC automation, `gauntlet(test)` for richer launch tests.
+
+For development, `ueaio-tools-cli <tool> '<json args>' --project <dir>` calls the same functions without an MCP client.
 
 ## Warm vs. cold editor
 

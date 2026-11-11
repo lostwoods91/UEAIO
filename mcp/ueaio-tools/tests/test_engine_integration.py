@@ -46,6 +46,27 @@ def test_python_inline(profile):
     assert len(r["output"]) == 1 and r["output"][0].startswith("engine "), r["output"]
 
 
+def test_python_reports_saved_packages(profile):
+    code = (
+        "import unreal\n"
+        "path = '/Game/UEAIOTest/UEAIO_TestCurve'\n"
+        "tools = unreal.AssetToolsHelpers.get_asset_tools()\n"
+        "if not unreal.EditorAssetLibrary.does_asset_exist(path):\n"
+        "    tools.create_asset('UEAIO_TestCurve', '/Game/UEAIOTest', unreal.CurveFloat, unreal.CurveFloatFactory())\n"
+        "assert unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False)\n"
+        "unreal.EditorAssetLibrary.delete_directory('/Game/UEAIOTest')\n"
+    )
+    r = run_python_in_editor(profile, code=code)
+    assert r["status"] == "ok", r
+    assert "/Game/UEAIOTest/UEAIO_TestCurve" in r["saved_packages"]
+
+
+def test_python_editor_mode(profile):
+    r = run_python_in_editor(profile, code="import sys, unreal\nprint('argv', sys.argv[1:])", args=["x1"], mode="editor")
+    assert r["status"] == "ok", r
+    assert r["output"] == ["argv ['x1']"]
+
+
 def test_python_error(profile):
     r = run_python_in_editor(profile, code="raise RuntimeError('boom')")
     assert r["status"] == "failed"

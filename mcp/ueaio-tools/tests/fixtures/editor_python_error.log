@@ -8,4 +8,7 @@
 [2026.11.11-16.30.11:005][  0]LogPython: Error:   File "D:/x.py", line 3, in <module>
 [2026.11.11-16.30.11:006][  0]LogPython: Error: NameError: name 'oops' is not defined
 [2026.11.11-16.30.11:007][  0]LogTemp: Warning: some warning
+[2026.11.11-16.30.11:007][  0]LogSavePackage: Moving output files for package: /Game/Spikes/Foo
+[2026.11.11-16.30.11:007][  0]LogSavePackage: Moving output files for package: /Game/ThirdParty/Pack/Bar
+[2026.11.11-16.30.11:007][  0]LogSavePackage: Moving output files for package: /Game/Spikes/Foo
 [2026.11.11-16.30.11:008][  0]LogOutputDevice: Error: Ensure condition failed: Foo != nullptr [File:X.cpp] [Line: 12]

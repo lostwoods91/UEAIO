@@ -1,0 +1,55 @@
+"""Developer CLI: call a ueaio-tools command without an MCP client and print its envelope.
+
+    ueaio-tools-cli <tool> ['<json args>'] [--project <dir>]
+
+Example: ueaio-tools-cli run_tests '{"smoke": true}' --project D:/Dev/MyGame
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any, Callable
+
+from . import envelope
+from .engine import EngineError
+from .profile import ProfileError, load
+from .tools.build import build
+from .tools.logs import log_excerpt
+from .tools.python import run_python_in_editor
+from .tools.tests import run_tests
+
+TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
+    "profile_info": lambda p: envelope.make(envelope.OK, f"Profile for {p.name} is valid", profile=p.summary()),
+    "build": build,
+    "run_tests": run_tests,
+    "run_python_in_editor": run_python_in_editor,
+    "log_excerpt": log_excerpt,
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("tool", choices=sorted(TOOLS))
+    ap.add_argument("args", nargs="?", default="{}", help="JSON object of keyword arguments")
+    ap.add_argument("--project", help="project folder (default: UEAIO_PROJECT_DIR / CLAUDE_PROJECT_DIR / cwd)")
+    a = ap.parse_args(argv)
+
+    kwargs = json.loads(a.args)
+    if not isinstance(kwargs, dict):
+        ap.error("args must be a JSON object")
+    try:
+        profile = load(Path(a.project) if a.project else None)
+        result = TOOLS[a.tool](profile, **kwargs)
+    except ProfileError as exc:
+        result = envelope.make(envelope.INVALID_PROFILE, str(exc))
+    except EngineError as exc:
+        result = envelope.make(envelope.FAILED, str(exc))
+    print(json.dumps(result, indent=1))
+    return 0 if result["status"] == envelope.OK else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

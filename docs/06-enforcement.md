@@ -13,7 +13,7 @@ All hook scripts locate the target profile first. Without a profile they do noth
 | `restrict-engine-calls` | PreToolUse on Bash | Deny direct calls to `UnrealEditor*.exe`, `Build.bat`, `RunUAT.bat`, `UnrealBuildTool.exe`; point to the ueaio-tools equivalent. |
 | `restrict-packaging` | PreToolUse on `ueaio-tools.package` / `cook` | Only `build-integration` (or the orchestrator) may package. |
 | `require-report` | SubagentStop | Reject completion if `Reports/tasks/<task-id>.md` is missing or lacks `STATUS` and `VALIDATION`. |
-| `protect-readonly-content` | PreToolUse on `ueaio-tools.run_python_in_editor` | Scripts declaring writes under `content.readOnlyRoots` are refused. (The server also checks saved packages after the call and reports violations.) |
+| `protect-readonly-content` | PreToolUse on `ueaio-tools.run_python_in_editor` | Scripts declaring writes under `content.readOnlyRoots` are refused. (Implemented server-side in phase 2: `run_python_in_editor` parses the packages actually saved and fails the call if any is under a read-only root. The hook adds a pre-check in phase 3.) |
 | `session-context` | SessionStart | Inject a summary of the profile, open tasks, current editor lock and last build/test status. |
 
 ## Permissions

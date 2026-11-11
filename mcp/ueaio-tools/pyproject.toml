@@ -10,6 +10,7 @@ dependencies = [
 
 [project.scripts]
 ueaio-tools = "ueaio_tools.server:main"
+ueaio-tools-cli = "ueaio_tools.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

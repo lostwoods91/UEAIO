@@ -1,6 +1,6 @@
 # 08 — Headless content authoring
 
-UEAIO never edits the editor UI by hand and never manipulates serialized assets. Each asset type has a fixed approach. Items marked **spike** must be proven in roadmap phase 2 before anything depends on them; their outcome is recorded as an ADR in the target project (the defaults below are what the spikes start from).
+UEAIO never edits the editor UI by hand and never manipulates serialized assets. Each asset type has a fixed approach. The risky types were tested in roadmap phase 2 (feasibility spikes) on UE 5.8 in the reference pilot; each row says what was proven and how. Projects record their own choices as ADRs. Working recipes are in the `ueaio:unreal-python` skill.
 
 ## Binding rules
 
@@ -15,14 +15,15 @@ UEAIO never edits the editor UI by hand and never manipulates serialized assets.
 | Asset | Approach | Risk |
 |---|---|---|
 | Gameplay logic | C++ classes and components | low |
-| Blueprints | Data-only subclasses of C++ classes, created via `AssetTools` + `BlueprintFactory`, defaults set from Python. No graph logic. | low |
+| Blueprints | **Proven (Go).** Data-only subclasses of C++ classes: `BlueprintFactory(parent_class)` + `AssetTools.create_asset`, compile, set CDO defaults (`get_default_object(generated_class(bp))`), save. Scripts are create-or-update: deleting and recreating in one run fails. No graph logic. | low |
 | Data Assets / DataTables / Curves | Primary Data Assets and DataTables filled from JSON/CSV kept in the repo (balance tables as text) | low |
-| Levels | Created and populated from Python (`LevelEditorSubsystem`, `EditorActorSubsystem`) from JSON specs; World Partition settings per project ADR | medium |
+| Levels | **Proven (Go).** Built from JSON specs in commandlet mode with `LevelEditorSubsystem` + `EditorActorSubsystem`; script-owned actors carry a tag so rebuilds replace only them. Plain and World Partition both work; with World Partition, load actors explicitly (`WorldPartitionBlueprintLibrary.load_actors`) before querying or rebuilding. | low |
 | Materials | `MaterialEditingLibrary` for simple graphs; prefer material instances of existing parents with parameters set from Python | medium |
 | Import (FBX/glTF/textures) | `AssetImportTask` with options from Python; post-import checks for collision, LODs, skeleton | low |
-| Animation Blueprint | **spike**. Logic in a C++ `UAnimInstance`; the AnimGraph comes from a template (a sample or starter AnimBP imported once, or a minimal graph built by an editor-module helper). Montages created from Python and played from C++. | high |
-| Behavior Tree / StateTree | **spike**. Default: C++ AIController + perception, decisions as a C++ state machine or StateTree with C++ tasks/conditions. Asset-authored trees only if the spike shows reliable Python/C++ authoring. | high |
-| UMG / CommonUI | **spike**. Widgets with layout built in C++ (`WidgetTree` in `NativeConstruct`) or Slate; styling from Data Assets. Widget Blueprint designer trees are not authored headlessly unless the spike proves it. | high |
+| Animation Blueprint | **Proven for flat graphs (Go).** Logic and state in a C++ `UAnimInstance`. `AnimBlueprintFactory` + `BlueprintGraphEditor` (UE 5.8) builds the AnimGraph from editor action names (blend spaces, Blend Poses by Enum/Bool, Slot, IK) wired to C++ property getters. State machine states/transitions can't be authored from Python; avoid them or add an editor helper. | medium |
+| Montages | **Proven with helper.** `AnimMontageFactory` + `AnimationLibrary` notifies (C++ `UAnimNotify` classes); sections and links through the editor-module helper `SetMontageSections` / `SetMontageNextSection`. Played from C++ through a Slot node. | low |
+| StateTree / Behavior Tree | **StateTree proven with helper.** JSON spec → `BuildStateTreeFromJson` (editor-module extra `statetree`): states, C++ tasks with properties, transitions, then compile. C++ AIController, perception, tasks and conditions. Behavior Trees can't be authored from Python (graph not exposed): not used. | medium |
+| UMG / CommonUI | **Proven (Go).** `UCommonActivatableWidget` subclasses build their `WidgetTree` in C++ in an `Initialize()` override (`NativeOnInitialized` needs a player context). Bindings are C++ functions; visuals checked by rendering to PNG with `FWidgetRenderer`. No Widget Blueprint designer work. | low |
 | Niagara | Reference and parameterize existing systems (FAB, samples, engine content) from C++ and Data Assets. No graph authoring. | medium |
 | Lighting / post-process | Actors and volumes placed and configured from Python; validated by screenshots | medium |
 | Input | Enhanced Input actions and mapping contexts created from Python, bound in C++ | low |
@@ -37,7 +38,8 @@ UEAIO never edits the editor UI by hand and never manipulates serialized assets.
 
 ## Visual validation
 
-- `capture_screenshot` launches the game with rendering on the profile's screenshot map, moves to each bookmark, and saves PNGs.
+- **Proven:** in a rendering editor (`run_python_in_editor(mode="editor", rendering=true)`), a transient `SceneCapture2D` per bookmark with manual exposure, after finishing shader compilation and streaming, exported with `RenderingLibrary.export_render_target`. Two runs were pixel-identical. `capture_screenshot` (phase 5) wraps this, using the profile's bookmarks.
+- Gameplay screenshots (HUD, characters moving) launch the game (`-game` + `HighResShot`) instead.
 - `qa-testing` (and `world-builder` for levels) reviews the images directly: is the level lit, are meshes missing, are there checkerboard materials or floating objects.
 - Optional baseline comparison: Unreal's screenshot functional tests or an image diff in `ueaio-tools`, with per-bookmark tolerance.
 - Screenshots are kept in `Reports/qa/<timestamp>/` so changes are reviewable over time.

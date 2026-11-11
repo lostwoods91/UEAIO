@@ -6,6 +6,7 @@ Commands (all print JSON to stdout):
   scaffold <project_dir> --engine-root <path> [--engine-version 5.8] [--source-build]
            [--editor-module <Name>] [--test-prefix <Prefix>]
   add-editor-module <project_dir> --name <Name> [--runtime-module <Name>]
+  add-editor-extra <project_dir> --name <EditorModule> --extra statetree
   enable-plugins <project_dir>
 
 Nothing is ever overwritten: existing files are reported as "skipped".
@@ -24,6 +25,13 @@ from pathlib import Path
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 TEMPLATES = PLUGIN_ROOT / "templates"
 REQUIRED_PLUGINS = ["PythonScriptPlugin", "EditorScriptingUtilities"]
+# Optional helper sets for the editor module (templates/editor-module-extras/<name>).
+EDITOR_EXTRAS = {
+    "statetree": {
+        "modules": ["AssetTools", "Json", "GameplayTags", "StateTreeModule", "StateTreeEditorModule", "PropertyBindingUtils"],
+        "plugins": ["StateTree"],
+    },
+}
 STATE_DIRS = ["Tasks", "Reports/tasks", "Docs/ADR", "Specs", "Catalog", "Scripts/Python"]
 
 
@@ -59,6 +67,14 @@ def fill(text: str, values: dict[str, str]) -> str:
     for key, value in values.items():
         text = text.replace("{{" + key + "}}", value)
     return text
+
+
+def copy_template_tree(src_root: Path, dest_root: Path, values: dict[str, str], report: dict) -> None:
+    """Copy a template folder, filling {{placeholders}} in file names and contents; never overwrites."""
+    for src in sorted(src_root.rglob("*")):
+        if src.is_file():
+            rel = Path(fill(src.relative_to(src_root).as_posix(), values))
+            write_new(dest_root / rel, fill(src.read_text(encoding="utf-8"), values), report)
 
 
 def engine_candidates(association: str) -> list[dict]:
@@ -214,14 +230,10 @@ def cmd_add_editor_module(args: argparse.Namespace) -> dict:
     data = read_json(up)
     runtime = args.runtime_module or next(
         (m["Name"] for m in data.get("Modules", []) if m.get("Type") == "Runtime"), up.stem)
-    values = {"EditorModule": name, "RuntimeModule": runtime}
+    values = {"EditorModule": name, "RuntimeModule": runtime, "EDITOR_MODULE_API": f"{name.upper()}_API"}
     report: dict = {}
 
-    src_root = TEMPLATES / "editor-module" / "{{EditorModule}}"
-    for src in src_root.rglob("*"):
-        if src.is_file():
-            rel = Path(fill(src.relative_to(src_root).as_posix(), values))
-            write_new(project_dir / "Source" / name / rel, fill(src.read_text(encoding="utf-8"), values), report)
+    copy_template_tree(TEMPLATES / "editor-module" / "{{EditorModule}}", project_dir / "Source" / name, values, report)
 
     modules = data.setdefault("Modules", [])
     if not any(m.get("Name") == name for m in modules):
@@ -245,13 +257,40 @@ def cmd_add_editor_module(args: argparse.Namespace) -> dict:
     return report
 
 
-def cmd_enable_plugins(args: argparse.Namespace) -> dict:
+def cmd_add_editor_extra(args: argparse.Namespace) -> dict:
+    """Add an optional helper set (templates/editor-module-extras/<extra>) to an existing editor module."""
     project_dir = Path(args.project_dir).resolve()
+    extra = EDITOR_EXTRAS.get(args.extra)
+    if extra is None:
+        raise SystemExit(f"Unknown extra '{args.extra}'; known: {', '.join(sorted(EDITOR_EXTRAS))}")
+    module_dir = project_dir / "Source" / args.name
+    build_cs = module_dir / f"{args.name}.Build.cs"
+    if not build_cs.is_file():
+        raise SystemExit(f"{build_cs} not found; add the editor module first (add-editor-module)")
+    values = {"EditorModule": args.name, "EDITOR_MODULE_API": f"{args.name.upper()}_API"}
+    report: dict = {}
+    copy_template_tree(TEMPLATES / "editor-module-extras" / args.extra, module_dir, values, report)
+
+    text = build_cs.read_text(encoding="utf-8-sig")
+    missing = [m for m in extra["modules"] if f'"{m}"' not in text]
+    if missing:
+        addition = "".join(f'\n\t\tPrivateDependencyModuleNames.Add("{m}");' for m in missing)
+        new = re.sub(r"(PrivateDependencyModuleNames\.AddRange\([^;]*\);)", lambda m: m.group(1) + addition, text, count=1)
+        if new == text:
+            report["warning"] = f"Could not find PrivateDependencyModuleNames in {build_cs.name}; add {missing} by hand."
+        else:
+            build_cs.write_text(new, encoding="utf-8")
+            report["modulesAdded"] = missing
+    report["pluginsEnabled"] = enable_plugins(project_dir, extra["plugins"])
+    return report
+
+
+def enable_plugins(project_dir: Path, names: list[str]) -> list[str]:
     up = find_uproject(project_dir)
     data = read_json(up)
     plugins = data.setdefault("Plugins", [])
     enabled = []
-    for name in REQUIRED_PLUGINS:
+    for name in names:
         entry = next((p for p in plugins if p.get("Name") == name), None)
         if entry is None:
             plugins.append({"Name": name, "Enabled": True})
@@ -261,7 +300,11 @@ def cmd_enable_plugins(args: argparse.Namespace) -> dict:
             enabled.append(name)
     if enabled:
         write_json(up, data)
-    return {"enabled": enabled}
+    return enabled
+
+
+def cmd_enable_plugins(args: argparse.Namespace) -> dict:
+    return {"enabled": enable_plugins(Path(args.project_dir).resolve(), REQUIRED_PLUGINS)}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -286,6 +329,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--name", required=True)
     p.add_argument("--runtime-module")
     p.set_defaults(fn=cmd_add_editor_module)
+
+    p = sub.add_parser("add-editor-extra")
+    p.add_argument("project_dir")
+    p.add_argument("--name", required=True, help="existing editor module name")
+    p.add_argument("--extra", required=True, choices=sorted(EDITOR_EXTRAS))
+    p.set_defaults(fn=cmd_add_editor_extra)
 
     p = sub.add_parser("enable-plugins")
     p.add_argument("project_dir")

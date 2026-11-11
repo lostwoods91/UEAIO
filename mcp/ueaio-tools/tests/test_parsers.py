@@ -54,6 +54,12 @@ def test_editor_log_python_error():
     assert '\n  File "D:/x.py", line 3' in p.errors[0]["message"]  # traceback indentation kept
     assert any("Ensure condition failed" in e["message"] for e in p.errors)
     assert p.warnings == 2
+    assert p.saved_packages == ["/Game/Spikes/Foo", "/Game/ThirdParty/Pack/Bar"]
+
+
+def test_editor_log_wrapper_marker_resets_output():
+    text = "LogPython: engine chatter\nLogPython: UEAIO_SCRIPT_START\nLogPython: mine\n"
+    assert editor_log.parse(text).python_output == ["mine"]
 
 
 def test_automation_report(tmp_path):

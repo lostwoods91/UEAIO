@@ -74,14 +74,18 @@ async def run_tests(filter: str | None = None, smoke: bool = False, rendering: b
 
 @server.tool()
 async def run_python_in_editor(script_path: str | None = None, code: str | None = None,
-                               args: list[str] | None = None) -> dict[str, Any]:
+                               args: list[str] | None = None, mode: str = "commandlet",
+                               rendering: bool = False) -> dict[str, Any]:
     """Run Python inside a headless editor with the `unreal` module available.
 
     Pass script_path (relative to the project root) or inline code, not both. print() output is
     returned in `output`; Python exceptions come back as errors. Runs cold (a fresh editor per call,
     tens of seconds). Content changes must be saved explicitly by the script.
+    mode="commandlet" (default) is fastest; mode="editor" starts the full editor headless, for scripts
+    that need editor-only start-up. rendering=true keeps a real RHI (GPU) instead of -nullrhi, for
+    scripts that render (scene captures, screenshots).
     """
-    return await _with_profile(_run_python, script_path, code, args)
+    return await _with_profile(_run_python, script_path, code, args, mode, rendering)
 
 
 @server.tool()

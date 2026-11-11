@@ -63,6 +63,10 @@ def test_full_onboarding_produces_valid_profile(tmp_path, capsys):
     assert '"Game"' in build_cs.read_text(encoding="utf-8")
     assert "public class GameEditor : ModuleRules" in build_cs.read_text(encoding="utf-8")
     assert (root / "Source/GameEditor/Private/GameEditor.cpp").is_file()
+    lib_h = (root / "Source/GameEditor/Public/GameEditorLibrary.h").read_text(encoding="utf-8")
+    assert "class GAMEEDITOR_API UGameEditorLibrary" in lib_h
+    assert "SetMontageSections" in lib_h and "{{" not in lib_h
+    assert "{{" not in (root / "Source/GameEditor/Private/GameEditorLibrary.cpp").read_text(encoding="utf-8")
     target = (root / "Source/GameEditor.Target.cs").read_text(encoding="utf-8")
     assert 'ExtraModuleNames.Add("GameEditor");' in target
     up = json.loads((root / "Game.uproject").read_text(encoding="utf-8"))
@@ -79,6 +83,23 @@ def test_full_onboarding_produces_valid_profile(tmp_path, capsys):
     assert profile.data["modules"] == {"runtime": ["Game"], "editor": "GameEditor"}
     assert profile.data["writeScopes"]["gameplay-cpp"] == ["Source/Game/**", "Source/GameEditor/**"]
     assert profile.data["tests"]["smokeFilter"] == "Game.Smoke."
+
+
+def test_add_statetree_extra(tmp_path, capsys):
+    root = fake_project(tmp_path)
+    run(capsys, "add-editor-module", str(root), "--name", "GameEditor")
+    r = run(capsys, "add-editor-extra", str(root), "--name", "GameEditor", "--extra", "statetree")
+    assert r["pluginsEnabled"] == ["StateTree"]
+    assert "StateTreeEditorModule" in r["modulesAdded"]
+    h = (root / "Source/GameEditor/Public/GameEditorStateTreeLibrary.h").read_text(encoding="utf-8")
+    assert "class GAMEEDITOR_API UGameEditorStateTreeLibrary" in h
+    cpp = (root / "Source/GameEditor/Private/GameEditorStateTreeLibrary.cpp").read_text(encoding="utf-8")
+    assert "UGameEditorStateTreeLibrary::BuildStateTreeFromJson" in cpp and "{{" not in cpp
+    build_cs = (root / "Source/GameEditor/GameEditor.Build.cs").read_text(encoding="utf-8")
+    assert 'PrivateDependencyModuleNames.Add("PropertyBindingUtils");' in build_cs
+
+    r = run(capsys, "add-editor-extra", str(root), "--name", "GameEditor", "--extra", "statetree")
+    assert "modulesAdded" not in r and r["pluginsEnabled"] == []
 
 
 def test_rerun_never_overwrites(tmp_path, capsys):

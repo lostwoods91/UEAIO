@@ -17,10 +17,12 @@ How to work on UEAIO itself and try it on a target project.
 agents/                         (phase 3+)
 skills/init/                    ueaio:init skill + scripts/ueaio_init.py (stdlib only)
 skills/ue-build, ue-testing/    how agents use build / run_tests
+skills/unreal-python/           proven content recipes (phase 2)
 rules/                          build and testing rules
 hooks/hooks.json                empty until phase 3
 mcp/ueaio-tools/                MCP server (Python, uv project)
 templates/                      profile schema + template, task/report/ADR templates, editor module skeleton
+                                (with <EditorModule>Library Python helpers) and optional extras (editor-module-extras/statetree)
 ```
 
 ## Running UEAIO on a project
@@ -48,11 +50,12 @@ Integration tests run against an onboarded project:
 UEAIO_PILOT=D:/Dev/UEAIOPilot uv run pytest -m engine
 ```
 
-## Implementation notes (phase 0–1)
+## Implementation notes (phases 0–2)
 
 - **MCP SDK**: `mcp` 2.x, where `FastMCP` is now `mcp.server.mcpserver.MCPServer`.
 - **Profile discovery** uses `UEAIO_PROJECT_DIR`, then `CLAUDE_PROJECT_DIR`, then the working directory, and walks up to `.ueaio/project.json`.
 - **Stale UBT makefiles**: UBT can reuse its cached makefile and miss source files added or removed just before a build. `build` keeps a fingerprint of source file names in `.ueaio/cache/` and passes `-NoUBTMakefiles` when the set changed. Target projects should git-ignore `.ueaio/cache/`.
 - **Automation runs** use `-ExecCmds="Automation RunTests <filter>"` with `-TestExit="Automation Test Queue Empty"` and read `index.json` from `-ReportExportPath`.
 - **Python output**: only `LogPython` lines printed after the commandlet's "Running Python script" marker are returned, so engine start-up scripts don't pollute `output`.
+- **run_python_in_editor modes** (phase 2): `commandlet` (default) or `editor` (full headless editor via `-ExecutePythonScript`, wrapped so it always quits); `rendering=true` drops `-nullrhi`. Saved packages are parsed from `LogSavePackage: Moving output files for package:` lines.
 - **Not yet verified**: whether PreToolUse hook input identifies the calling subagent (needed by `enforce-write-scope` in phase 3). Check it at the start of phase 3 with a throwaway hook that dumps its input.

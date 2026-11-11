@@ -6,7 +6,7 @@ Build UEAIO incrementally. Having every agent early doesn't matter. What matters
 |---|---|---|---|
 | 0 | Environment | Plugin repo skeleton (manifest, empty agents/skills/hooks), pilot target created as an empty C++ project with Git + LFS | Pilot compiles from the command line |
 | 1 | `ueaio-tools` minimum + profile | Profile schema + loader, `build`, `run_tests`, cold `run_python_in_editor`, log parsing, result envelope; `ueaio:init` (first version) | The orchestrator builds the pilot and runs one trivial test with no Bash |
-| 2 | Feasibility spikes | One day each: AnimBP from template + montage from Python; CommonUI/UMG layout from C++; BT/StateTree authoring; level placement from JSON; data-only BP creation; screenshot capture | Go/no-go per item, recorded as ADRs; [08](08-headless-content.md) updated |
+| 2 | Feasibility spikes | One day each: AnimBP from template + montage from Python; CommonUI/UMG layout from C++; BT/StateTree authoring; level placement from JSON; data-only BP creation; screenshot capture | Go/no-go per item, recorded as ADRs; [08](08-headless-content.md) updated. **Done** (UE 5.8, pilot ADR-0003…0009) |
 | 3 | Core loop | `gameplay-cpp`, `build-integration`, `qa-testing` agents; hooks (`block-binary-assets`, `enforce-write-scope`, `restrict-engine-calls`, `require-report`); task and report files | "Add a Health component with tests" goes from request to a green report with no human help |
 | 4 | Review and ADRs | `architect-reviewer`, ADR template, `adr-approval` checkpoint | Reviewer rejects a deliberately bad plan and explains why |
 | 5 | Content automation | `editor-automation`, warm editor, editor lock, `validate_assets`, `query_assets`, project validators in the editor module | A test level is generated from JSON, passes validation and a screenshot check |
@@ -21,12 +21,12 @@ After phase 11, onboard a second, different target project with `ueaio:init` to 
 
 ## Spike list (phase 2)
 
-| Spike | Question | Fallback if it fails |
-|---|---|---|
-| AnimBP | Can a usable AnimBP be created/duplicated and wired to a C++ AnimInstance headlessly? | One-time template asset kept in the plugin's templates or a sample pack |
-| Montages | Can montages with sections and notifies be created from Python? | Editor-module C++ helper exposed to Python |
-| UI | Can CommonUI screens be built entirely in C++? | Slate for HUD; minimal WBP templates |
-| AI assets | Can BT/StateTree assets be authored from Python or editor C++? | Pure C++ state machine |
-| Level from JSON | Placement, folders, data layers / World Partition, saving | Smaller sublevels per area |
-| Data-only BP | Create BP subclass, set defaults, compile, save | Data Assets referenced by C++ classes |
-| Screenshots | Deterministic camera, warm-up frames, consistent exposure | Fixed-exposure post-process volume in the test map |
+| Spike | Question | Fallback if it fails | Result (phase 2, UE 5.8) |
+|---|---|---|---|
+| AnimBP | Can a usable AnimBP be created/duplicated and wired to a C++ AnimInstance headlessly? | One-time template asset kept in the plugin's templates or a sample pack | Go for flat AnimGraphs (stock Python, `BlueprintGraphEditor`); state machines not authorable |
+| Montages | Can montages with sections and notifies be created from Python? | Editor-module C++ helper exposed to Python | Go with helper (sections); notifies stock Python |
+| UI | Can CommonUI screens be built entirely in C++? | Slate for HUD; minimal WBP templates | Go (C++ `WidgetTree` in `Initialize()`) |
+| AI assets | Can BT/StateTree assets be authored from Python or editor C++? | Pure C++ state machine | StateTree Go with helper (JSON spec); Behavior Tree no-go |
+| Level from JSON | Placement, folders, data layers / World Partition, saving | Smaller sublevels per area | Go, plain and World Partition |
+| Data-only BP | Create BP subclass, set defaults, compile, save | Data Assets referenced by C++ classes | Go (create-or-update scripts) |
+| Screenshots | Deterministic camera, warm-up frames, consistent exposure | Fixed-exposure post-process volume in the test map | Go (SceneCapture2D, manual exposure, pixel-identical runs) |

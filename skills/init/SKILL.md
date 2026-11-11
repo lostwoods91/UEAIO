@@ -23,7 +23,8 @@ The script never overwrites files. Re-running init on an onboarded project is sa
    ```
    Pass `--editor-module` with the existing editor module, or with the module you'll create in step 4 if the user agrees to it. Pass `--test-prefix` only if the project's tests already use a prefix other than the project name.
 
-4. **Editor-only module (ask first).** If `editorModules` is empty, propose creating `suggestedEditorModule` from the UEAIO template: it hosts data validators and C++ helpers exposed to Python. On yes, run `add-editor-module <project dir> --name <Name>`. It also registers the module in the `.uproject` and the editor target. If it returns a `warning`, show it to the user.
+4. **Editor-only module (ask first).** If `editorModules` is empty, propose creating `suggestedEditorModule` from the UEAIO template: it hosts data validators and C++ helpers exposed to Python. On yes, run `add-editor-module <project dir> --name <Name>`. It also registers the module in the `.uproject` and the editor target, and includes `<EditorModule>Library` (Python helpers such as montage sections; see the `unreal-python` skill). If it returns a `warning`, show it to the user.
+   - Optional extras, only when the project needs them (ask first): `add-editor-extra <project dir> --name <EditorModule> --extra statetree` adds the StateTree-from-JSON helper, its module dependencies and the StateTree plugin.
 
 5. **Engine plugins (ask first).** If `missingPlugins` is not empty, explain that UEAIO needs Python Editor Script Plugin and Editor Scripting Utilities, and on yes run `enable-plugins <project dir>`.
 

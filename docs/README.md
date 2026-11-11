@@ -23,7 +23,7 @@ UEAIO is distributed as a **Claude Code plugin** and does not know about any par
 
 ## Status
 
-Phases 0–1 of the [roadmap](09-roadmap.md) are implemented: plugin skeleton, profile schema and loader, the `ueaio-tools` MCP server with `profile_info`, `build`, `run_tests`, cold `run_python_in_editor` and `log_excerpt`, and the first version of `ueaio:init`. Phase 2 (feasibility spikes) is next. See [dev-setup.md](dev-setup.md) to run it.
+Phases 0–1 of the [roadmap](09-roadmap.md) are implemented: plugin skeleton, profile schema and loader, the `ueaio-tools` MCP server with `profile_info`, `build`, `run_tests`, cold `run_python_in_editor` and `log_excerpt`, and the first version of `ueaio:init`. Phase 2 (feasibility spikes) is done: every risky asset type has a proven approach (see [08](08-headless-content.md)), and the recipes are in the `ueaio:unreal-python` skill. Phase 3 (core loop: agents and hooks) is next. See [dev-setup.md](dev-setup.md) to run it.
 
 ## Conventions used in these docs
 
