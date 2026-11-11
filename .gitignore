@@ -22,3 +22,6 @@ node_modules/
 # Local logs and scratch
 *.log
 tmp/
+
+# Parser test fixtures are logs on purpose
+!mcp/ueaio-tools/tests/fixtures/*.log

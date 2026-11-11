@@ -18,11 +18,12 @@ UEAIO is distributed as a **Claude Code plugin** and does not know about any par
 | 08 | [Headless content authoring](08-headless-content.md) | How each asset type is produced without the editor UI |
 | 09 | [Roadmap](09-roadmap.md) | Incremental phases, spikes, exit criteria |
 | 10 | [Open decisions](10-open-decisions.md) | Choices each target project must make |
+| — | [Development setup](dev-setup.md) | Requirements, running the plugin and its tests, implementation notes |
 | — | [Reference pilot project](reference-pilot.md) | Reference target used to validate UEAIO |
 
 ## Status
 
-Design only. No plugin code exists yet; phase 0–1 of the [roadmap](09-roadmap.md) is the next step.
+Phases 0–1 of the [roadmap](09-roadmap.md) are implemented: plugin skeleton, profile schema and loader, the `ueaio-tools` MCP server with `profile_info`, `build`, `run_tests`, cold `run_python_in_editor` and `log_excerpt`, and the first version of `ueaio:init`. Phase 2 (feasibility spikes) is next. See [dev-setup.md](dev-setup.md) to run it.
 
 ## Conventions used in these docs
 

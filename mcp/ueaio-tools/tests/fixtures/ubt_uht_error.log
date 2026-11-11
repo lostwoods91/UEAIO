@@ -1,0 +1,4 @@
+Parsing headers for PilotGameEditor
+D:\Dev\UEAIOPilot\Source\PilotGame\Public\HealthComponent.h(14): Error: Unrecognized type 'FBogus' - type must be a UCLASS, USTRUCT, UENUM, or global delegate.
+Total of 1 written
+Result: Failed (OtherCompilationError)

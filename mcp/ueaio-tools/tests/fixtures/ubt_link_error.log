@@ -1,0 +1,4 @@
+[7/8] Link [x64] UnrealEditor-PilotGame.dll
+Module.PilotGame.cpp.obj : error LNK2019: unresolved external symbol "void __cdecl Missing(void)" referenced in function "x"
+D:\Dev\UEAIOPilot\Binaries\Win64\UnrealEditor-PilotGame.dll : fatal error LNK1120: 1 unresolved externals
+Result: Failed (OtherCompilationError)

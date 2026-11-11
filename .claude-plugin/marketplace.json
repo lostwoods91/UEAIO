@@ -1,0 +1,11 @@
+{
+  "name": "ueaio-local",
+  "owner": { "name": "Loris De Marchi" },
+  "plugins": [
+    {
+      "name": "ueaio",
+      "source": "./",
+      "description": "Unreal Engine AI Orchestrator"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "ueaio-tools": {
+      "command": "uv",
+      "args": ["run", "--quiet", "--project", "${CLAUDE_PLUGIN_ROOT}/mcp/ueaio-tools", "ueaio-tools"],
+      "env": { "UEAIO_PLUGIN_ROOT": "${CLAUDE_PLUGIN_ROOT}" }
+    }
+  }
+}

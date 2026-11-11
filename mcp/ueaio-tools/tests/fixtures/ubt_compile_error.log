@@ -1,0 +1,9 @@
+Building PilotGameEditor...
+[3/8] Compile [x64] PilotGame.cpp
+D:\Dev\UEAIOPilot\Source\PilotGame\PilotGame.cpp(5): error C2065: 'Foo': undeclared identifier
+D:\Dev\UEAIOPilot\Source\PilotGame\PilotGame.cpp(5): error C2065: 'Foo': undeclared identifier
+D:\Dev\UEAIOPilot\Source\PilotGame\PilotGame.cpp(9,3): warning C4996: 'Bar': deprecated
+D:\Dev\UEAIOPilot\Source\PilotGame\Private\Tests\SmokeTest.cpp(12): fatal error C1083: Cannot open include file: 'Nope.h': No such file or directory
+c1xx: fatal error C1083: Cannot open source file: 'D:\Dev\UEAIOPilot\Source\PilotGame\Private\Tests\Gone.cpp': No such file or directory
+Result: Failed (OtherCompilationError)
+Total execution time: 5.10 seconds

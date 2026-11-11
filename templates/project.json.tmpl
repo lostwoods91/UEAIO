@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "name": "{{Project}}",
+  "uproject": "{{Project}}.uproject",
+  "engine": {
+    "root": "{{EngineRoot}}",
+    "version": "{{EngineVersion}}",
+    "sourceBuild": {{SourceBuild}}
+  },
+  "modules": {
+    "runtime": {{RuntimeModules}},
+    "editor": {{EditorModule}}
+  },
+  "targets": {
+    "editor": "{{Project}}Editor",
+    "game": "{{Project}}",
+    "server": null
+  },
+  "platforms": ["Win64"],
+  "buildConfigs": {
+    "iterate": "Development",
+    "package": ["Development", "Shipping"]
+  },
+  "tests": {
+    "filter": "{{TestPrefix}}.",
+    "smokeFilter": "{{TestPrefix}}.Smoke.",
+    "launchTestSeconds": 30
+  },
+  "content": {
+    "roots": ["/Game"],
+    "readOnlyRoots": []
+  },
+  "paths": {
+    "tasks": "Tasks",
+    "reports": "Reports",
+    "adr": "Docs/ADR",
+    "specs": "Specs",
+    "catalog": "Catalog",
+    "pythonScripts": "Scripts/Python"
+  },
+  "writeScopes": {{WriteScopes}},
+  "editor": {
+    "warm": true,
+    "remoteExecution": "python",
+    "idleShutdownMinutes": 30
+  },
+  "git": {
+    "lfs": true,
+    "lockContent": true
+  },
+  "humanCheckpoints": ["adr-approval", "asset-acquisition", "commit", "package-release"]
+}

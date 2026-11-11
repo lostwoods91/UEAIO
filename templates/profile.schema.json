@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ueaio/profile.schema.json",
+  "title": "UEAIO target project profile",
+  "type": "object",
+  "required": ["schemaVersion", "name", "uproject", "engine"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "uproject": { "type": "string", "pattern": "\\.uproject$" },
+    "engine": {
+      "type": "object",
+      "required": ["root"],
+      "properties": {
+        "root": { "type": "string", "minLength": 1 },
+        "version": { "type": "string" },
+        "sourceBuild": { "type": "boolean", "default": false }
+      },
+      "additionalProperties": false
+    },
+    "modules": {
+      "type": "object",
+      "properties": {
+        "runtime": { "type": "array", "items": { "type": "string" }, "default": [] },
+        "editor": { "type": ["string", "null"], "default": null }
+      },
+      "additionalProperties": false
+    },
+    "targets": {
+      "type": "object",
+      "properties": {
+        "editor": { "type": ["string", "null"] },
+        "game": { "type": ["string", "null"] },
+        "server": { "type": ["string", "null"], "default": null }
+      },
+      "additionalProperties": false
+    },
+    "platforms": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1,
+      "default": ["Win64"]
+    },
+    "buildConfigs": {
+      "type": "object",
+      "properties": {
+        "iterate": { "enum": ["Debug", "DebugGame", "Development", "Test", "Shipping"], "default": "Development" },
+        "package": {
+          "type": "array",
+          "items": { "enum": ["Debug", "DebugGame", "Development", "Test", "Shipping"] },
+          "default": ["Development", "Shipping"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "tests": {
+      "type": "object",
+      "properties": {
+        "filter": { "type": "string" },
+        "smokeFilter": { "type": "string" },
+        "launchTestSeconds": { "type": "integer", "minimum": 1, "default": 30 },
+        "timeoutSeconds": { "type": "integer", "minimum": 30, "default": 1800 }
+      },
+      "additionalProperties": false
+    },
+    "content": {
+      "type": "object",
+      "properties": {
+        "roots": { "type": "array", "items": { "type": "string" }, "default": ["/Game"] },
+        "readOnlyRoots": { "type": "array", "items": { "type": "string" }, "default": [] }
+      },
+      "additionalProperties": false
+    },
+    "paths": {
+      "type": "object",
+      "properties": {
+        "tasks": { "type": "string", "default": "Tasks" },
+        "reports": { "type": "string", "default": "Reports" },
+        "adr": { "type": "string", "default": "Docs/ADR" },
+        "specs": { "type": "string", "default": "Specs" },
+        "catalog": { "type": "string", "default": "Catalog" },
+        "pythonScripts": { "type": "string", "default": "Scripts/Python" }
+      },
+      "additionalProperties": false
+    },
+    "writeScopes": {
+      "type": "object",
+      "additionalProperties": { "type": "array", "items": { "type": "string" } },
+      "default": {}
+    },
+    "screenshots": {
+      "type": "object",
+      "properties": {
+        "map": { "type": "string" },
+        "bookmarks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "location", "rotation"],
+            "properties": {
+              "name": { "type": "string" },
+              "location": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "rotation": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+            }
+          },
+          "default": []
+        },
+        "resolution": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2, "default": [1920, 1080] }
+      },
+      "additionalProperties": false
+    },
+    "editor": {
+      "type": "object",
+      "properties": {
+        "warm": { "type": "boolean", "default": true },
+        "remoteExecution": { "enum": ["python", "remote-control"], "default": "python" },
+        "idleShutdownMinutes": { "type": "integer", "minimum": 1, "default": 30 }
+      },
+      "additionalProperties": false
+    },
+    "git": {
+      "type": "object",
+      "properties": {
+        "lfs": { "type": "boolean", "default": true },
+        "lockContent": { "type": "boolean", "default": true }
+      },
+      "additionalProperties": false
+    },
+    "humanCheckpoints": {
+      "type": "array",
+      "items": { "enum": ["adr-approval", "asset-acquisition", "commit", "package-release"] },
+      "uniqueItems": true,
+      "default": ["adr-approval", "asset-acquisition", "commit", "package-release"]
+    }
+  },
+  "additionalProperties": false
+}

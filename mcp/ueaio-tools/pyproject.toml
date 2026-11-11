@@ -1,0 +1,27 @@
+[project]
+name = "ueaio-tools"
+version = "0.1.0"
+description = "Typed MCP tool layer over UnrealBuildTool, UnrealEditor-Cmd and the Automation Tool for UEAIO"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=1.10",
+    "jsonschema>=4.20",
+]
+
+[project.scripts]
+ueaio-tools = "ueaio_tools.server:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ueaio_tools"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["engine: needs a real Unreal Engine install and UEAIO_PILOT set"]
+addopts = "-m 'not engine'"

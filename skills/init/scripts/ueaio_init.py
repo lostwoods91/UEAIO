@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""Deterministic file work for the ueaio:init skill. Standard library only.
+
+Commands (all print JSON to stdout):
+  detect <project_dir>
+  scaffold <project_dir> --engine-root <path> [--engine-version 5.8] [--source-build]
+           [--editor-module <Name>] [--test-prefix <Prefix>]
+  add-editor-module <project_dir> --name <Name> [--runtime-module <Name>]
+  enable-plugins <project_dir>
+
+Nothing is ever overwritten: existing files are reported as "skipped".
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from datetime import date
+from pathlib import Path
+
+PLUGIN_ROOT = Path(__file__).resolve().parents[3]
+TEMPLATES = PLUGIN_ROOT / "templates"
+REQUIRED_PLUGINS = ["PythonScriptPlugin", "EditorScriptingUtilities"]
+STATE_DIRS = ["Tasks", "Reports/tasks", "Docs/ADR", "Specs", "Catalog", "Scripts/Python"]
+
+
+# ---------------------------------------------------------------- helpers
+
+def find_uproject(project_dir: Path) -> Path:
+    found = sorted(project_dir.glob("*.uproject"))
+    if not found:
+        raise SystemExit(f"No .uproject in {project_dir}")
+    if len(found) > 1:
+        raise SystemExit(f"Several .uproject files in {project_dir}: {[f.name for f in found]}; run init per project folder")
+    return found[0]
+
+
+def read_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def write_json(path: Path, data: dict) -> None:
+    path.write_text(json.dumps(data, indent="\t") + "\n", encoding="utf-8")
+
+
+def write_new(path: Path, text: str, report: dict) -> None:
+    if path.exists():
+        report.setdefault("skipped", []).append(path.as_posix())
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    report.setdefault("created", []).append(path.as_posix())
+
+
+def fill(text: str, values: dict[str, str]) -> str:
+    for key, value in values.items():
+        text = text.replace("{{" + key + "}}", value)
+    return text
+
+
+def engine_candidates(association: str) -> list[dict]:
+    """Engine installs that could match EngineAssociation (launcher list, registry, default path)."""
+    out: list[dict] = []
+    seen: set[str] = set()
+
+    def add(root: str, source: str, version: str | None = None, build_id: str | None = None) -> None:
+        norm = Path(root).as_posix().rstrip("/")
+        if norm.lower() in seen or not (Path(norm) / "Engine/Build/Build.version").is_file():
+            return
+        seen.add(norm.lower())
+        try:
+            v = read_json(Path(norm) / "Engine/Build/Build.version")
+            version = f"{v['MajorVersion']}.{v['MinorVersion']}"
+            full = f"{version}.{v['PatchVersion']}"
+        except (OSError, KeyError, ValueError):
+            full = version
+        if build_id is not None:  # source builds are associated by their GUID, not their version
+            matches = association.strip("{}").lower() == build_id.strip("{}").lower()
+        else:
+            matches = bool(association) and version == association
+        out.append({"root": norm, "version": version, "fullVersion": full, "source": source,
+                    "matchesAssociation": matches})
+
+    launcher = Path(os.environ.get("PROGRAMDATA", "C:/ProgramData")) / "Epic/UnrealEngineLauncher/LauncherInstalled.dat"
+    if launcher.is_file():
+        try:
+            for item in read_json(launcher).get("InstallationList", []):
+                if item.get("AppName", "").startswith("UE_"):
+                    add(item["InstallLocation"], "launcher")
+        except (OSError, ValueError):
+            pass
+
+    if sys.platform == "win32":
+        import winreg  # read-only lookups
+        for hive, key in ((winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\EpicGames\Unreal Engine"),):
+            try:
+                with winreg.OpenKey(hive, key) as k:
+                    i = 0
+                    while True:
+                        try:
+                            sub = winreg.EnumKey(k, i)
+                        except OSError:
+                            break
+                        i += 1
+                        try:
+                            with winreg.OpenKey(k, sub) as s:
+                                add(winreg.QueryValueEx(s, "InstalledDirectory")[0], "registry")
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+        # Source builds registered by GUID
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"SOFTWARE\Epic Games\Unreal Engine\Builds") as k:
+                i = 0
+                while True:
+                    try:
+                        name, value, _ = winreg.EnumValue(k, i)
+                    except OSError:
+                        break
+                    i += 1
+                    add(value, "source-build", build_id=name)
+        except OSError:
+            pass
+
+    if association:
+        add(f"C:/Program Files/Epic Games/UE_{association}", "default-path")
+    return out
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_detect(args: argparse.Namespace) -> dict:
+    project_dir = Path(args.project_dir).resolve()
+    up = find_uproject(project_dir)
+    data = read_json(up)
+    modules = data.get("Modules", [])
+    association = data.get("EngineAssociation", "")
+    enabled_plugins = [p["Name"] for p in data.get("Plugins", []) if p.get("Enabled")]
+    editor_modules = [m["Name"] for m in modules if m.get("Type", "").startswith("Editor")]
+    profile = project_dir / ".ueaio/project.json"
+    return {
+        "projectDir": project_dir.as_posix(),
+        "uproject": up.name,
+        "name": up.stem,
+        "engineAssociation": association,
+        "engines": engine_candidates(association),
+        "runtimeModules": [m["Name"] for m in modules if m.get("Type") == "Runtime"],
+        "editorModules": editor_modules,
+        "missingPlugins": [p for p in REQUIRED_PLUGINS if p not in enabled_plugins],
+        "hasProfile": profile.is_file(),
+        "isGitRepo": (project_dir / ".git").exists(),
+        "suggestedEditorModule": editor_modules[0] if editor_modules else f"{up.stem}Editor",
+    }
+
+
+def cmd_scaffold(args: argparse.Namespace) -> dict:
+    project_dir = Path(args.project_dir).resolve()
+    up = find_uproject(project_dir)
+    data = read_json(up)
+    name = up.stem
+    runtime = [m["Name"] for m in data.get("Modules", []) if m.get("Type") == "Runtime"]
+    editor_module = args.editor_module
+    prefix = args.test_prefix or name
+
+    scopes: dict[str, list[str]] = {
+        "gameplay-cpp": [f"Source/{m}/**" for m in runtime] + ([f"Source/{editor_module}/**"] if editor_module else []),
+        "editor-automation": ["Scripts/Python/**"],
+        "build-integration": ["Reports/build/**"],
+        "qa-testing": ["Tests/**", "Source/**/Tests/**", "Reports/qa/**"],
+        "world-builder": ["Specs/levels/**"],
+        "asset-integration": ["Catalog/**"],
+    }
+    values = {
+        "Project": name,
+        "EngineRoot": Path(args.engine_root).as_posix(),
+        "EngineVersion": args.engine_version or "",
+        "SourceBuild": "true" if args.source_build else "false",
+        "RuntimeModules": json.dumps(runtime),
+        "EditorModule": json.dumps(editor_module),
+        "TestPrefix": prefix,
+        "WriteScopes": json.dumps(scopes, indent=4).replace("\n", "\n  "),
+        "Date": date.today().isoformat(),
+    }
+    report: dict = {}
+    profile_text = fill((TEMPLATES / "project.json.tmpl").read_text(encoding="utf-8"), values)
+    json.loads(profile_text)  # fail loudly if the template produced invalid JSON
+    write_new(project_dir / ".ueaio/project.json", profile_text, report)
+
+    for d in STATE_DIRS:
+        folder = project_dir / d
+        if not folder.exists():
+            folder.mkdir(parents=True)
+            (folder / ".gitkeep").write_text("", encoding="utf-8")
+            report.setdefault("created", []).append(folder.as_posix() + "/")
+
+    adr = fill((TEMPLATES / "ADR-0001-adopt-ueaio.md").read_text(encoding="utf-8"), values)
+    write_new(project_dir / "Docs/ADR/ADR-0001-adopt-ueaio.md", adr, report)
+    for tmpl, dest in (("task.md", ".ueaio/templates/task.md"), ("report.md", ".ueaio/templates/report.md"),
+                       ("adr.md", ".ueaio/templates/adr.md")):
+        write_new(project_dir / dest, (TEMPLATES / tmpl).read_text(encoding="utf-8"), report)
+    return report
+
+
+def cmd_add_editor_module(args: argparse.Namespace) -> dict:
+    project_dir = Path(args.project_dir).resolve()
+    name = args.name
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+        raise SystemExit(f"Invalid module name: {name}")
+    up = find_uproject(project_dir)
+    data = read_json(up)
+    runtime = args.runtime_module or next(
+        (m["Name"] for m in data.get("Modules", []) if m.get("Type") == "Runtime"), up.stem)
+    values = {"EditorModule": name, "RuntimeModule": runtime}
+    report: dict = {}
+
+    src_root = TEMPLATES / "editor-module" / "{{EditorModule}}"
+    for src in src_root.rglob("*"):
+        if src.is_file():
+            rel = Path(fill(src.relative_to(src_root).as_posix(), values))
+            write_new(project_dir / "Source" / name / rel, fill(src.read_text(encoding="utf-8"), values), report)
+
+    modules = data.setdefault("Modules", [])
+    if not any(m.get("Name") == name for m in modules):
+        modules.append({"Name": name, "Type": "Editor", "LoadingPhase": "Default"})
+        write_json(up, data)
+        report["uprojectUpdated"] = True
+
+    # Editor target must compile the module.
+    target = project_dir / "Source" / f"{up.stem}Editor.Target.cs"
+    if target.is_file():
+        text = target.read_text(encoding="utf-8-sig")
+        if f'"{name}"' not in text:
+            new = re.sub(r'(ExtraModuleNames\.Add(?:Range)?\([^;]*\);)', rf'\1\n\t\tExtraModuleNames.Add("{name}");', text, count=1)
+            if new != text:
+                target.write_text(new, encoding="utf-8")
+                report["editorTargetUpdated"] = target.as_posix()
+            else:
+                report["warning"] = f"Could not find ExtraModuleNames in {target.name}; add \"{name}\" by hand."
+    else:
+        report["warning"] = f"{target.name} not found; add \"{name}\" to the editor target's ExtraModuleNames."
+    return report
+
+
+def cmd_enable_plugins(args: argparse.Namespace) -> dict:
+    project_dir = Path(args.project_dir).resolve()
+    up = find_uproject(project_dir)
+    data = read_json(up)
+    plugins = data.setdefault("Plugins", [])
+    enabled = []
+    for name in REQUIRED_PLUGINS:
+        entry = next((p for p in plugins if p.get("Name") == name), None)
+        if entry is None:
+            plugins.append({"Name": name, "Enabled": True})
+            enabled.append(name)
+        elif not entry.get("Enabled"):
+            entry["Enabled"] = True
+            enabled.append(name)
+    if enabled:
+        write_json(up, data)
+    return {"enabled": enabled}
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("detect")
+    p.add_argument("project_dir")
+    p.set_defaults(fn=cmd_detect)
+
+    p = sub.add_parser("scaffold")
+    p.add_argument("project_dir")
+    p.add_argument("--engine-root", required=True)
+    p.add_argument("--engine-version")
+    p.add_argument("--source-build", action="store_true")
+    p.add_argument("--editor-module")
+    p.add_argument("--test-prefix")
+    p.set_defaults(fn=cmd_scaffold)
+
+    p = sub.add_parser("add-editor-module")
+    p.add_argument("project_dir")
+    p.add_argument("--name", required=True)
+    p.add_argument("--runtime-module")
+    p.set_defaults(fn=cmd_add_editor_module)
+
+    p = sub.add_parser("enable-plugins")
+    p.add_argument("project_dir")
+    p.set_defaults(fn=cmd_enable_plugins)
+
+    args = ap.parse_args(argv)
+    print(json.dumps(args.fn(args), indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

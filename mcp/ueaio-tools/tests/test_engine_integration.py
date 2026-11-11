@@ -1,0 +1,51 @@
+"""End-to-end checks against a real onboarded project. Run with: UEAIO_PILOT=<project dir> uv run pytest -m engine"""
+
+import os
+from pathlib import Path
+
+import pytest
+
+from ueaio_tools.profile import load
+from ueaio_tools.tools.build import build
+from ueaio_tools.tools.python import run_python_in_editor
+from ueaio_tools.tools.tests import run_tests
+
+PILOT = os.environ.get("UEAIO_PILOT")
+pytestmark = [
+    pytest.mark.engine,
+    pytest.mark.skipif(not PILOT, reason="UEAIO_PILOT not set"),
+]
+
+
+@pytest.fixture(scope="module")
+def profile():
+    return load(Path(PILOT))
+
+
+def test_build_editor(profile):
+    r = build(profile)
+    assert r["status"] == "ok", r
+
+
+def test_smoke_tests(profile):
+    r = run_tests(profile, profile.data["tests"]["smokeFilter"])
+    assert r["status"] == "ok", r
+    assert any(t["state"] == "Success" for t in r["tests"])
+
+
+def test_no_matching_tests(profile):
+    r = run_tests(profile, "UEAIO.NoSuchTest.")
+    assert r["status"] == "failed"
+    assert r["summary"].startswith("No tests matched")
+
+
+def test_python_inline(profile):
+    r = run_python_in_editor(profile, code="import unreal\nprint('engine', unreal.SystemLibrary.get_engine_version())")
+    assert r["status"] == "ok", r
+    assert len(r["output"]) == 1 and r["output"][0].startswith("engine "), r["output"]
+
+
+def test_python_error(profile):
+    r = run_python_in_editor(profile, code="raise RuntimeError('boom')")
+    assert r["status"] == "failed"
+    assert "boom" in r["errors"][0]["message"]

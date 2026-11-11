@@ -1,0 +1,33 @@
+{
+  "devices": [],
+  "succeeded": 1,
+  "failed": 1,
+  "notRun": 0,
+  "tests": [
+    {
+      "testDisplayName": "Trivial",
+      "fullTestPath": "PilotGame.Smoke.Trivial",
+      "state": "Success",
+      "deviceInstance": [{ "duration": 0.01 }],
+      "errors": 0,
+      "warnings": 0,
+      "entries": []
+    },
+    {
+      "testDisplayName": "Broken",
+      "fullTestPath": "PilotGame.Smoke.Broken",
+      "state": "Fail",
+      "deviceInstance": [{ "duration": 0.02 }],
+      "errors": 1,
+      "warnings": 1,
+      "entries": [
+        {
+          "event": { "type": "Error", "message": "Expected 'Arithmetic' to be 3, but it was 2." },
+          "filename": "D:/Dev/UEAIOPilot/Source/PilotGame/Private/Tests/SmokeTest.cpp",
+          "lineNumber": 10
+        },
+        { "event": { "type": "Warning", "message": "meh" }, "filename": "", "lineNumber": -1 }
+      ]
+    }
+  ]
+}

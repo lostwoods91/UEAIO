@@ -1,0 +1,11 @@
+[2026.11.11-16.30.10:001][  0]LogInit: Display: Running engine for game: PilotGame
+[2026.11.11-16.30.10:500][  0]LogPython: Display: Running start-up script init_unreal.py... started...
+[2026.11.11-16.30.10:501][  0]LogPython: startup chatter
+[2026.11.11-16.30.10:502][  0]LogPythonScriptCommandlet: Display: Running Python script: D:/x.py
+[2026.11.11-16.30.11:002][  0]LogPython: hello from python
+[2026.11.11-16.30.11:003][  0]LogPython: Warning: deprecated call
+[2026.11.11-16.30.11:004][  0]LogPython: Error: Traceback (most recent call last):
+[2026.11.11-16.30.11:005][  0]LogPython: Error:   File "D:/x.py", line 3, in <module>
+[2026.11.11-16.30.11:006][  0]LogPython: Error: NameError: name 'oops' is not defined
+[2026.11.11-16.30.11:007][  0]LogTemp: Warning: some warning
+[2026.11.11-16.30.11:008][  0]LogOutputDevice: Error: Ensure condition failed: Foo != nullptr [File:X.cpp] [Line: 12]

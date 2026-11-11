@@ -1,0 +1,37 @@
+Using bundled DotNet SDK version: 10.0 win-x64
+Running UnrealBuildTool: dotnet "..\..\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" PilotGameEditor Win64 Development -Project=D:\Dev\UEAIOPilot\PilotGame.uproject -WaitMutex
+Deprecated setting found in "C:\Users\lostw\AppData\Roaming\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml":
+The setting "bAllowUBALocalExecutor" is deprecated. Support for this setting will be removed in a future version of Unreal Engine.
+Log file: C:\Users\lostw\AppData\Local\UnrealBuildTool\Log.txt
+Deprecated setting found in "C:\Users\lostw\AppData\Roaming\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml":
+The setting "bAllowUBALocalExecutor" is deprecated. Support for this setting will be removed in a future version of Unreal Engine.
+Executing up to 16 actions based on MaxProcessorCount override
+Using 'git status' to determine working set for adaptive non-unity build (D:\Dev\UEAIOPilot).
+Creating makefile for PilotGameEditor (no existing makefile)
+UbaSessionServer - Disable remote execution (remote sessions will finish current processes)
+UHT compiled-in object format Default
+Building PilotGameEditor...
+===== Toolchain Information =====
+Using ISPC compiler (C:\Program Files\Epic Games\UE_5.8\Engine\Source\ThirdParty\Intel\ISPC\bin\Windows\ispc.exe)
+  Intel(r) Implicit SPMD Program Compiler (Intel(r) ISPC), 1.24.0 (build commit  @ 20250404, LLVM 18.1.2) 
+Using Visual Studio 14.44.35226 toolchain (C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207) and Windows 10.0.22621.0 SDK (C:\Program Files (x86)\Windows Kits\10).
+===== End Toolchain Information =====
+Using Unreal Build Accelerator local executor to run 8 action(s)
+  CPU 24 physical cores, 32 logical cores
+  Memory 63.79 GB physical, 64.36 GB/99.79 GB committed
+  UBA Storage capacity 40 GB
+[1/8] Compile Resource [x64] Default.rc2 [NoUba]
+[2/8] Compile [x64] SharedPCH.UnrealEd.Project.ValApi.ValExpApi.Cpp20.cpp [NoUba]
+[3/8] Compile [x64] PilotGame.cpp [NoUba]
+[4/8] Compile [x64] PerModuleInline.gen.cpp [NoUba]
+[5/8] Compile [x64] SmokeTest.cpp [NoUba]
+[6/8] Link [x64] UnrealEditor-PilotGame.lib [NoUba]
+[7/8] Link [x64] UnrealEditor-PilotGame.dll [NoUba]
+[8/8] WriteMetadata PilotGameEditor.target [NoUba]
+
+Total time in Unreal Build Accelerator local executor: 28.00 seconds
+Output binary: C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe
+
+Result: Succeeded
+Total execution time: 42.97 seconds
+Trace written to file C:\Users\lostw\AppData\Local\UnrealBuildTool\Trace.uba with size 7.5kb
