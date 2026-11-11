@@ -1,0 +1,31 @@
+# UEAIO design documentation
+
+**UEAIO (Unreal Engine AI Orchestrator)** turns Claude Code into the coordinator of a small team of specialized agents that develop an Unreal Engine project end to end: request → plan → code → content → build → test → fix → report. All Unreal work is headless, done through UnrealBuildTool, UnrealEditor-Cmd, the Unreal Python API and the Automation Tool, never by editing serialized assets directly.
+
+UEAIO is distributed as a **Claude Code plugin** and does not know about any particular game. Each target Unreal project declares what UEAIO needs (engine path, `.uproject`, modules, test prefix, write scopes) in a profile file, `.ueaio/project.json`. The first target is an Action RPG pilot that is used to validate the pipeline; it is described separately and nothing in the plugin depends on it.
+
+## Reading order
+
+| # | Document | What it covers |
+|---|---|---|
+| 01 | [Overview](01-overview.md) | Goals, principles, and how this design differs from the original spec |
+| 02 | [Architecture](02-architecture.md) | Layers, plugin/profile split, data flow |
+| 03 | [Agents](03-agents.md) | Agent roster, tools, write scopes, report contract |
+| 04 | [Target project profile](04-target-project-profile.md) | The agnostic contract: `.ueaio/project.json` schema and project conventions |
+| 05 | [ueaio-tools MCP server](05-ueaio-tools-mcp.md) | Typed tool layer over UBT, UnrealEditor-Cmd, UAT; warm editor; editor lock |
+| 06 | [Enforcement](06-enforcement.md) | Hooks, permissions, git and LFS policy |
+| 07 | [Workflow](07-workflow.md) | Phases of a request, task files, reports, the fix loop |
+| 08 | [Headless content authoring](08-headless-content.md) | How each asset type is produced without the editor UI |
+| 09 | [Roadmap](09-roadmap.md) | Incremental phases, spikes, exit criteria |
+| 10 | [Open decisions](10-open-decisions.md) | Choices each target project must make |
+| — | [Pilot: Action RPG](pilot-action-rpg.md) | Reference target used to validate UEAIO |
+
+## Status
+
+Design only. No plugin code exists yet; phase 0–1 of the [roadmap](09-roadmap.md) is the next step.
+
+## Conventions used in these docs
+
+- `<Project>`, `<RuntimeModule>`, `<EditorModule>`, `<TestPrefix>` are placeholders filled from the target profile.
+- `ueaio:<name>` is a plugin-namespaced agent or skill.
+- Paths like `Tasks/` or `Reports/` are relative to the target project root unless stated otherwise; all of them are configurable in the profile.

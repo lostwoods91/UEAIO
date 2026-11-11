@@ -1,0 +1,106 @@
+# 07 — Workflow
+
+Every request follows the same repeatable process. State lives in files in the target repo, so a new session (or a compacted one) can resume from `Tasks/` and `Reports/`.
+
+## Phases
+
+### 1. Analysis (orchestrator)
+
+- Load the profile; read `git status`, open tasks, last build/test reports, relevant ADRs.
+- Look at existing code and content for the systems involved (`query_assets`, grep).
+- Identify what is already implemented, what depends on what, and which assets exist.
+
+### 2. Planning (orchestrator + architect-reviewer)
+
+- Write a plan: tasks, owner agent, dependencies, acceptance criteria, files/packages each task will touch.
+- If architecture changes, draft an ADR. At the `adr-approval` checkpoint, wait for the human.
+- `architect-reviewer` checks the plan; the orchestrator revises until approved.
+
+### 3. Implementation (agents)
+
+- Tasks without dependencies and with non-overlapping write scopes run in parallel (C++ only).
+- Content tasks run one at a time behind the editor lock.
+- Each agent works only within its scope and ends with a report.
+
+### 4. Integration (build-integration)
+
+- Check that changes from parallel tasks fit together: module dependencies (`Build.cs`), includes, interface changes.
+- Merge worktrees if used.
+
+### 5. Build (build-integration)
+
+- `ueaio-tools.build` for the editor target; game target and cook when the task affects runtime packaging.
+
+### 6. Testing (qa-testing)
+
+Validation can include: compilation, C++ automation tests (`tests.filter` / `smokeFilter`), functional tests in a map, `validate_assets`, missing reference checks, launch test, screenshot review, log scan for new errors and ensures.
+
+### 7. Fix loop
+
+1. QA reports failures with evidence.
+2. The orchestrator identifies the responsible agent (by file ownership and error type).
+3. That agent fixes the issue.
+4. Build and tests run again.
+
+The loop continues until acceptance criteria pass or the task is reported BLOCKED. Default limit: 3 fix iterations per task before the orchestrator escalates to the human with a summary.
+
+### 8. Close (orchestrator)
+
+- Update the task status, ADRs, known issues list.
+- Write the request summary report.
+- Propose a commit (checkpoint `commit`).
+
+## Dependencies
+
+Tasks declare dependencies explicitly. Typical order:
+
+```text
+Architecture (ADR)
+    |
+    v
+Gameplay interfaces (C++)
+    |
+    +--> Combat system
+    +--> Enemy AI
+    +--> Character animation logic
+    |
+    v
+Content (data assets, level placement)
+    |
+    v
+Integration build
+    |
+    v
+QA
+```
+
+The orchestrator reads a task's report before starting anything that depends on it.
+
+## Task file
+
+`Tasks/T-<nnn>-<slug>.md`:
+
+```markdown
+---
+id: T-014
+title: Stamina cost for dodge
+owner: gameplay-cpp
+status: todo | in_progress | review | blocked | done
+depends_on: [T-011]
+touches:
+  - Source/<RuntimeModule>/Combat/**
+acceptance:
+  - Dodge consumes stamina from the profile-defined data asset
+  - Dodge is refused when stamina < cost
+  - Automation test <TestPrefix>.Combat.DodgeStamina passes
+---
+
+Notes, links to ADRs, decisions made during the task.
+```
+
+## Reports
+
+- Per task: `Reports/tasks/<task-id>.md` (format in [03](03-agents.md#report-contract)).
+- Build: `Reports/build/<timestamp>/` (summary + logs).
+- QA: `Reports/qa/<timestamp>/` (automation JSON, screenshots, summary).
+- Per request: `Reports/requests/<date>-<slug>.md`: what was asked, tasks, final status, open issues.
