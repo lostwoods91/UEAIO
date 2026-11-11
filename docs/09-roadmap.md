@@ -1,6 +1,6 @@
 # 09 — Roadmap
 
-Build UEAIO incrementally. Having 12 agents early doesn't matter. What matters is proving one full loop: **request → plan → code → build → test → fix → result**. Phases 6–11 are developed against the pilot target ([pilot-action-rpg.md](pilot-action-rpg.md)), but everything built goes into the generic plugin.
+Build UEAIO incrementally. Having every agent early doesn't matter. What matters is proving one full loop: **request → plan → code → build → test → fix → result**. Phases 6–11 are developed against the reference pilot project ([reference-pilot.md](reference-pilot.md)), but everything built goes into the generic plugin.
 
 | # | Phase | Delivers | Exit criterion |
 |---|---|---|---|

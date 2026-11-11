@@ -1,6 +1,6 @@
-# Pilot target: Action RPG
+# Reference pilot project
 
-The Action RPG is the **reference target** used to develop and validate UEAIO. It is a separate Unreal project with its own repo and its own `.ueaio/project.json`. Nothing in the UEAIO plugin may depend on it; anything learned here is generalized into skills, agents, tools or templates.
+The **reference pilot project** is the target used to develop and validate UEAIO. It is a separate Unreal project with its own repo and its own `.ueaio/project.json`. Nothing in the UEAIO plugin may depend on it; anything learned here is generalized into skills, agents, tools or templates.
 
 It is deliberately small, so the whole pipeline can be exercised end to end.
 
@@ -70,11 +70,11 @@ It is deliberately small, so the whole pipeline can be exercised end to end.
 
 ```json
 {
-  "name": "ActionRPG",
-  "uproject": "ActionRPG.uproject",
+  "name": "PilotGame",
+  "uproject": "PilotGame.uproject",
   "engine": { "root": "C:/Program Files/Epic Games/UE_5.8", "version": "5.8" },
-  "modules": { "runtime": ["ActionRPG"], "editor": "ActionRPGEditor" },
-  "targets": { "editor": "ActionRPGEditor", "game": "ActionRPG" },
-  "tests": { "filter": "ActionRPG.", "smokeFilter": "ActionRPG.Smoke." }
+  "modules": { "runtime": ["PilotGame"], "editor": "PilotGameEditor" },
+  "targets": { "editor": "PilotGameEditor", "game": "PilotGame" },
+  "tests": { "filter": "PilotGame.", "smokeFilter": "PilotGame.Smoke." }
 }
 ```

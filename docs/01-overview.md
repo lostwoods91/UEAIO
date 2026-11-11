@@ -38,19 +38,17 @@ UEAIO is a reusable tool, not part of any game. It ships as a Claude Code plugin
 10. Every result is reproducible and documented in the target repo.
 11. Rules are enforced by hooks and tool design, not by trusting agent prompts.
 
-## What changed from the original spec
+## Key design choices
 
-The original spec (12 agents plus orchestrator, raw PowerShell/Python tool access, Action RPG built in) was kept in its goals and reworked in six ways:
-
-| Change | Why |
+| Choice | Why |
 |---|---|
-| **Start with 5 agents, not 12** | A Claude Code subagent provides context isolation and tool restriction, not a job title. Combat, enemy AI, character and gameplay all write C++ in the same modules; they start as one agent with several skills and split only when a single context can't hold the work. |
+| **Few agents, split on demand** | A Claude Code subagent provides context isolation and tool restriction, not a job title. Combat, enemy AI, character and gameplay all write C++ in the same modules; they start as one agent with several skills and split only when a single context can't hold the work. |
 | **The orchestrator plans; the architect reviews** | Subagents cannot start other subagents, so planning, dispatch and integration must live in the main session. The architect becomes a read-only reviewer that checks plans and diffs against ADRs. |
 | **Tools behind an MCP server (`ueaio-tools`)** | Typed commands (`build`, `run_tests`, `run_python_in_editor`, …) give real access control, structured results, and keep huge UBT/editor logs out of agent context. |
 | **Content work is serialized** | `.uasset`/`.umap` can't be merged, and every worktree of a UE project needs its own Intermediate/Binaries and a full recompile. Parallelism is for C++, specs and scripts; content goes through one editor lock. |
 | **Warm editor** | Cold-starting UnrealEditor-Cmd costs 30–90 s per operation. One long-running headless editor accepts Python remotely; cold runs are kept for clean CI-style checks. |
 | **Feasibility spikes first** | Some asset types (AnimGraphs, Behavior Tree/StateTree assets, UMG widget trees, Niagara graphs) are hard or impossible to author from Python. They are tested in the first week, not discovered late. |
-| **Agnostic plugin + profile** | The orchestrator must serve any Unreal project; the Action RPG becomes a reference pilot. |
+| **Agnostic plugin + profile** | The orchestrator must serve any Unreal project. Game-specific work is validated on a separate reference pilot project. |
 
 ## Success criteria
 
@@ -64,4 +62,4 @@ UEAIO works when, for a target project, it can:
 - Build, run automated tests, find and fix failures.
 - Produce a verifiable report.
 
-The final criterion: a playable vertical slice of the pilot, built without opening the Unreal Editor by hand.
+The final criterion: a playable vertical slice of the reference pilot project, built without opening the Unreal Editor by hand.
