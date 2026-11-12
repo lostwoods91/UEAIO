@@ -14,16 +14,18 @@
 
 | Tool | Underlying call | Returns |
 |---|---|---|
-| `build(target?, config?, platform?)` | `<engine>/Engine/Build/BatchFiles/Build.bat <target> <platform> <config> -Project=<uproject> -WaitMutex` | status, compile/link/UHT errors with file+line, duration, log path |
-| `run_python_in_editor(script_path \| code, args?, mode=commandlet\|editor, rendering=false)` | warm editor via remote execution (phase 5); today cold: `mode=commandlet` runs `UnrealEditor-Cmd <uproject> -run=pythonscript -script=<file>`, `mode=editor` starts the full headless editor with `-ExecutePythonScript` and quits after the script; `rendering=true` drops `-nullrhi` | script `print()` output, Python exceptions, Unreal log errors raised during the call, `saved_packages`; saves under `content.readOnlyRoots` fail the call |
+| `build(target?, config?, platform?, task_id?)` | `<engine>/Engine/Build/BatchFiles/Build.bat <target> <platform> <config> -Project=<uproject> -WaitMutex` | status, compile/link/UHT errors with file+line, duration, log path. Editor target: `locked` while another task holds the editor lock; otherwise stops the warm editor first (`warm_editor_stopped`) |
+| `run_python_in_editor(script_path \| code, args?, mode=warm\|commandlet\|editor, rendering=false, task_id?)` | `mode=warm` (default with `editor.warm`): the warm editor (below). Cold: `mode=commandlet` runs `UnrealEditor-Cmd <uproject> -run=pythonscript -script=<file>`, `mode=editor` starts the full headless editor with `-ExecutePythonScript` and quits after the script; `rendering=true` (cold `editor` only) drops `-nullrhi` | script `print()` output, Python exceptions, Unreal log errors raised during the call, `saved_packages`; saves under `content.readOnlyRoots` fail the call; `locked` when another task holds the editor lock; a read-only save gets a hint to call `checkout_content` |
 | `run_tests(filter?, smoke=false, rendering=false)` (`smoke=true` uses `tests.smokeFilter`) | `UnrealEditor-Cmd <uproject> -ExecCmds="Automation RunTests <filter>" -TestExit="Automation Test Queue Empty" -unattended -nosplash -ReportExportPath=<dir>` (+ `-nullrhi` only when `rendering=false`) | per-test pass/fail, failure messages, report path |
-| `validate_assets(paths?)` | `UnrealEditor-Cmd <uproject> -run=DataValidation` (+ project validators in `<EditorModule>`) | issues per asset |
-| `query_assets(class?, path?, tags?)` | Asset Registry via the editor (warm) | list of assets with class, path, dependencies |
-| `capture_screenshot(map?, bookmarks?)` | launch `-game` with rendering on the profile map, move to each bookmark, `HighResShot` | PNG paths in `Reports/screenshots/`, optional diff against baseline |
+| `validate_assets(paths?)` | `EditorValidatorSubsystem.is_asset_valid` per asset in the warm editor (engine validators + project validators from the `validators` editor-module extra) | invalid assets with each validator message, warnings; default paths: content roots minus read-only roots |
+| `query_assets(path?, class_name?, tags?, dependencies?)` | Asset Registry via the warm editor | total count and assets with class, matching tags, package dependencies |
+| `checkout_content(packages, task_id)` | `git lfs lock` per package (when `git.lockContent` and a remote exists), else clears the read-only flag locally with a warning | files made writable; takes the editor lock for the task |
+| `register_module(name, module_type, adr, owner?)` / `enable_plugin(name, adr)` | typed edits of the `.uproject`, target `ExtraModuleNames` and the owner's write scope | refused unless the ADR exists with `Status: accepted` |
+| `capture_screenshot(spec_path, update_baseline?, tolerance?)` | cold rendering editor: a transient `SceneCapture2D` per bookmark of the spec (`Specs/screenshots/*.json`), manual exposure | PNGs in `Reports/screenshots/<ts>/`; per image: size, not blank (grey-level spread), mean difference to `Specs/screenshots/baselines/<spec>/` within tolerance |
 | `cook(platform?, config?)` | `RunUAT.bat BuildCookRun -project=<uproject> -platform=<p> -clientconfig=<c> -cook -skipstage` | status, cook errors (missing references, failed packages) |
 | `package(platform?, config?)` | `RunUAT.bat BuildCookRun ... -build -cook -stage -pak -archive -archivedirectory=<dir>` | status, artifact path, size |
 | `launch_test(build_path?, seconds?)` | start the packaged exe with `-unattended -log`, wait N seconds, scan log for `Fatal`, `Ensure`, crash | pass/fail, crash callstack excerpt |
-| `editor_status()` / `editor_restart()` | — | warm editor state, lock holder |
+| `editor_status()` / `editor_restart()` / `release_editor_lock(task_id)` | — | warm editor state and lock holder; restart stops the editor and clears the lock |
 | `log_excerpt(log_path, pattern?)` | — | filtered lines from a saved log |
 
 Later: `blender_run(script)` for DCC automation, `gauntlet(test)` for richer launch tests.
@@ -32,16 +34,22 @@ For development, `ueaio-tools-cli <tool> '<json args>' --project <dir>` calls th
 
 ## Warm vs. cold editor
 
-- **Warm** (default when `editor.warm` is true): one headless editor (`UnrealEditor-Cmd <uproject> -unattended -nosplash` with Python remote execution enabled, or Remote Control API) stays up. `run_python_in_editor` and `query_assets` go to it. Cuts each content operation from tens of seconds to about a second.
+- **Warm** (default when `editor.warm` is true): one headless editor (`UnrealEditor-Cmd <uproject> -unattended -nosplash -nullrhi`) stays up. `run_python_in_editor`, `query_assets` and `validate_assets` go to it. Measured on the pilot (UE 5.8): about 10 s to start (cached), then 0.1–0.3 s per script, including loading, rebuilding and saving a 7-actor level; a cold run is 30–60 s.
+- **Transport** (roadmap phase 5 spike, pilot ADR-0012): ueaio-tools starts the editor with `UE_PYTHONPATH` pointing at `editor_scripts/warm_boot/`, whose `init_unreal.py` starts `warm_server.py` when `UEAIO_WARM_CONFIG` is set. The server listens on `127.0.0.1` (random port, token) and serves one JSON request at a time from a Slate post-tick callback, so scripts run on the game thread. Output is captured per call; the call's editor-log segment (up to an end marker) is parsed for errors and saved packages. `-ExecutePythonScript` can't be used: the editor quits after the script. The engine's remote execution (UDP multicast) wasn't needed.
+- State: `.ueaio/cache/editor/` (config with the token, the server's port and pid, log path), so a restarted MCP server reconnects. Per-call timeout `editor.commandTimeoutMinutes` (kills a hung editor); idle shutdown after `editor.idleShutdownMinutes`.
 - **Cold**: a fresh process per call. Used for `run_tests` and `validate_assets` in CI mode, after C++ changes (hot reload is not trusted; the warm editor is restarted after any editor-target build), and when the warm editor is unhealthy.
 - The server restarts the warm editor after builds that change editor modules, after crashes, and after `idleShutdownMinutes`.
 
 ## Editor lock
 
-- Any tool that can save packages (`run_python_in_editor`, content-touching validators) acquires a lock: `{task_id, agent, since}` stored in `.ueaio/editor.lock`.
-- A second caller gets `LOCKED by T-012 (editor-automation, 4 min)` immediately, so the orchestrator can reschedule.
-- Builds of the editor target wait for the lock to be free (the editor binary may be loaded).
-- The lock is released on task completion, on tool error, or by `editor_restart()`.
+- Tools that can save packages (`run_python_in_editor`, `checkout_content`) take the lock when given a `task_id`: `{task_id, agent, since, last_used}` in `.ueaio/editor.lock`. Calls without a task id run only while the lock is free; read-only tools (`query_assets`, `validate_assets`, `capture_screenshot`) don't need it.
+- A caller from another task gets `LOCKED by T-012 (editor-automation, 4 min)` immediately, so the orchestrator can reschedule.
+- `build()` of the editor target returns `locked` while another task holds the lock, and otherwise stops the warm editor (its DLLs are loaded).
+- The lock is released by `release_editor_lock(task_id)`, by the `require-report` hook when the holding task's agent stops, by `editor_restart()`, or treated as stale after `editor.idleShutdownMinutes` without use.
+
+## Known issues
+
+- **Deleting content** (UE 5.8 headless, revision control off): `EditorAssetLibrary.delete_asset` / `delete_directory` remove the asset from the editor and the registry ("Force Deleting 1 Package(s)") but leave the `.umap` on disk, warm or cold. Not investigated further yet. Agents prefer create-or-update; deletions are reported to the human.
 
 ## Log parsing
 

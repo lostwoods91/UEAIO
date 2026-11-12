@@ -7,8 +7,9 @@ Hooks:
   block-binary-assets   PreToolUse  Write/Edit/MultiEdit/NotebookEdit/Bash/PowerShell
   enforce-write-scope   PreToolUse  Write/Edit/MultiEdit/NotebookEdit
   restrict-engine-calls PreToolUse  Bash/PowerShell
+  protect-profile       PreToolUse  Write/Edit/MultiEdit on .ueaio/project.json (writeScopes, humanCheckpoints)
   require-adr-approval  PreToolUse  Agent/Task (main session dispatching an implementation agent)
-  require-report        SubagentStop (reports; the architect-reviewer's VERDICT line)
+  require-report        SubagentStop (reports; the architect-reviewer's VERDICT line; frees the editor lock)
   session-context       SessionStart
 
 Every hook is a no-op when no .ueaio/project.json is found from the session's cwd upwards.
@@ -26,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 PROFILE_REL = Path(".ueaio") / "project.json"
+LOCK_REL = Path(".ueaio") / "editor.lock"
 BINARY_EXTS = (".uasset", ".umap", ".ubulk", ".uexp", ".upk")
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
@@ -257,6 +259,62 @@ def require_verdict(data: dict[str, Any]) -> None:
         "'VERDICT: CHANGES NEEDED', then SCOPE, VIOLATIONS, RISKS, TASK CHANGES, ADR DRAFT."}))
 
 
+def release_editor_lock(root: Path, task_id: str | None) -> None:
+    """The task's agent has stopped: free the editor lock if that task holds it (docs/05)."""
+    if not task_id:
+        return
+    lock_file = root / LOCK_REL
+    try:
+        holder = json.loads(lock_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if isinstance(holder, dict) and holder.get("task_id") == task_id:
+        lock_file.unlink(missing_ok=True)
+
+
+PROTECTED_PROFILE_KEYS = ("writeScopes", "humanCheckpoints")
+
+
+def _apply_edits(text: str, edits: list[dict[str, Any]]) -> str | None:
+    for e in edits:
+        old, new = str(e.get("old_string", "")), str(e.get("new_string", ""))
+        if old not in text:
+            return None
+        text = text.replace(old, new) if e.get("replace_all") else text.replace(old, new, 1)
+    return text
+
+
+def protect_profile(data: dict[str, Any], root: Path, profile: dict[str, Any]) -> None:
+    """Only the human changes write scopes and human checkpoints in the profile."""
+    tool = data.get("tool_name")
+    if tool not in WRITE_TOOLS:
+        return
+    cwd = Path(data.get("cwd") or os.getcwd())
+    if not any(rel_to(root, p, cwd) == PROFILE_REL.as_posix() for p in tool_paths(data)):
+        return
+    current = (root / PROFILE_REL).read_text(encoding="utf-8-sig")
+    ti = data.get("tool_input") or {}
+    if tool == "Write":
+        new_text = str(ti.get("content", ""))
+    elif tool == "Edit":
+        new_text = _apply_edits(current, [ti])
+    elif tool == "MultiEdit":
+        new_text = _apply_edits(current, list(ti.get("edits") or []))
+    else:
+        return
+    if new_text is None:
+        return  # the edit won't apply; the tool itself reports that
+    try:
+        before, after = json.loads(current), json.loads(new_text)
+    except ValueError:
+        deny("UEAIO: the edit would leave .ueaio/project.json as invalid JSON.")
+        return
+    changed = [k for k in PROTECTED_PROFILE_KEYS if before.get(k) != after.get(k)]
+    if changed:
+        deny(f"UEAIO: only the human changes {' and '.join(changed)} in .ueaio/project.json. "
+             "Ask them; for a new module's write scope use ueaio-tools register_module with an accepted ADR.")
+
+
 def require_report(data: dict[str, Any], root: Path, profile: dict[str, Any]) -> None:
     agent = agent_name(data)
     if agent == REVIEWER:
@@ -280,9 +338,11 @@ def require_report(data: dict[str, Any], root: Path, profile: dict[str, Any]) ->
             if missing:
                 problem = f"{report.relative_to(root).as_posix()} lacks {', '.join(missing)}."
     if problem is None:
+        release_editor_lock(root, m["id"] if m else None)
         return
     if data.get("stop_hook_active"):
         # Already asked once; don't loop. The orchestrator sees this and treats the task as unreported.
+        release_editor_lock(root, m["id"] if m else None)
         print(json.dumps({"systemMessage": f"UEAIO: {agent} finished without a valid report. {problem}"}))
         return
     print(json.dumps({"decision": "block", "reason":
@@ -323,6 +383,7 @@ HOOKS = {
     "block-binary-assets": block_binary_assets,
     "enforce-write-scope": enforce_write_scope,
     "restrict-engine-calls": restrict_engine_calls,
+    "protect-profile": protect_profile,
     "require-adr-approval": require_adr_approval,
     "require-report": require_report,
     "session-context": session_context,

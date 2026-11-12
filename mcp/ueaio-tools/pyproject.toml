@@ -6,6 +6,7 @@ requires-python = ">=3.11"
 dependencies = [
     "mcp>=1.10",
     "jsonschema>=4.20",
+    "pillow>=10",
 ]
 
 [project.scripts]

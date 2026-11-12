@@ -7,6 +7,16 @@ description: Proven recipes for creating Unreal content headlessly with Python t
 
 All scripts run through `ueaio-tools.run_python_in_editor`. Never edit `.uasset`/`.umap` files directly.
 
+## Running scripts (phase 5)
+
+- **Warm editor (default):** with `editor.warm` in the profile, scripts run in a long-lived headless editor: about 10 s for the first call, then well under a second. State persists between calls (loaded level, objects in memory), so scripts must not rely on a fresh editor: load what they need, and don't assume the current level.
+- **Lock:** pass `task_id` on every call that saves. Another task holding the lock returns `locked`. `build()` of the editor target stops the warm editor (it restarts on the next call).
+- **Read-only packages:** projects with Git LFS locking check `.uasset`/`.umap` out read-only. Before changing an existing package, `checkout_content(packages=[...], task_id=...)`. A save that fails with "the file is read-only" means this step was missed (the result's hint says so).
+- **Look before creating:** `query_assets(path=..., class_name=...)` to find meshes, Blueprints and maps to reuse.
+- **Validate:** `validate_assets(paths=[...saved packages...])` after saving; the project validators catch mesh-less StaticMeshActors, empty material slots (checkerboard), actors below KillZ, missing PlayerStart (warning), broken Blueprints.
+- **Deleting content:** in UE 5.8 headless runs, `EditorAssetLibrary.delete_asset` removes the asset from the editor but leaves the file on disk (known issue). Prefer create-or-update over delete; if something must go, report it for the human.
+- Args may contain spaces in warm mode; cold modes (`commandlet`, `editor`) still don't allow them.
+
 ## Before writing a script
 
 - **Look the API up, don't guess.** `python_api_stub()` (ueaio-tools) makes sure `Intermediate/PythonStub/unreal.py` exists (about 30 MB; generated once per engine version). Grep it for `^class <Name>(` and read its `def`s and `Editor Properties`.
@@ -28,12 +38,17 @@ unreal.EditorAssetLibrary.save_asset(path, only_if_is_dirty=False)
 
 ## Level from a JSON spec
 
+Generic pattern (the reference pilot's `Scripts/Python/spikes/level_from_spec.py` is a working example): read the spec path from `sys.argv[1]` relative to `unreal.Paths.project_dir()`; if the map exists, `load_level` it (World Partition: load all actors) and destroy the actors tagged `ueaio.spec`, else `new_level(map, world_partition)`; spawn each spec actor (`load_class` for `/Script/...`, `generated_class` of a loaded Blueprint otherwise), set label, scale, folder, mesh, add the tag; `save_current_level()`; print a one-line summary.
+
+
 - `LevelEditorSubsystem.new_level(path, is_partitioned_world)` or `load_level(path)`; `EditorActorSubsystem.spawn_actor_from_class(cls, location, rotation)`; `set_actor_label`, `set_folder_path`, `set_actor_scale3d`, `static_mesh_component.set_static_mesh(...)`; `save_current_level()`.
 - Tag spawned actors (e.g. `ueaio.spec`); on rebuild, destroy only tagged actors.
 - **World Partition:** after `load_level`, spatial actors aren't loaded. Call `WorldPartitionBlueprintLibrary.load_actors([d.guid for d in WorldPartitionBlueprintLibrary.get_actor_descs()])` before querying or rebuilding, or you'll miss actors and duplicate them.
 - `unreal.Rotator(roll=, pitch=, yaw=)`: use keywords, the positional order is easy to get wrong.
 
 ## Screenshots from bookmarks (`mode="editor"`, `rendering=true`)
+
+Use the `capture_screenshot(spec_path)` tool (it wraps this recipe and checks the images). The details, for custom captures:
 
 Per bookmark: spawn a transient `SceneCapture2D`; `capture_source = SCS_FINAL_COLOR_LDR`; no per-frame capture; post-process with `auto_exposure_method = AEM_MANUAL` and physical camera exposure off; render target `RTF_RGBA8_SRGB`. Capture once, then `AutomationUtilsBlueprintLibrary.finish_all_asset_compilation()` and `AutomationLibrary.finish_loading_before_screenshot()`, capture again, `RenderingLibrary.export_render_target(world, rt, dir, name)`. Runs are pixel-identical.
 

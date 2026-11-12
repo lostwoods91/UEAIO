@@ -16,6 +16,7 @@ from typing import Any, Callable
 from . import envelope
 from .engine import EngineError
 from .profile import ProfileError, load
+from .tools import checkout, content, project
 from .tools.build import build
 from .tools.logs import log_excerpt
 from .tools.python import run_python_in_editor
@@ -29,6 +30,15 @@ TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "run_python_in_editor": run_python_in_editor,
     "log_excerpt": log_excerpt,
     "python_api_stub": python_api_stub,
+    "query_assets": content.query_assets,
+    "validate_assets": content.validate_assets,
+    "capture_screenshot": content.capture_screenshot,
+    "editor_status": content.editor_status,
+    "editor_restart": content.editor_restart,
+    "release_editor_lock": content.release_editor_lock,
+    "checkout_content": checkout.checkout_content,
+    "register_module": project.register_module,
+    "enable_plugin": project.enable_plugin,
 }
 
 

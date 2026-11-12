@@ -21,7 +21,7 @@ Create one file per task in `Tasks/` as `T-<nnn>-<slug>.md` (next free number, 3
 ---
 id: T-007
 title: Health component
-owner: gameplay-cpp            # gameplay-cpp | qa-testing | build-integration (more agents in later phases)
+owner: gameplay-cpp            # gameplay-cpp | editor-automation | qa-testing | build-integration
 status: todo                   # todo | in_progress | review | blocked | done
 depends_on: []
 adrs: []                       # ADRs this task relies on; dispatch is denied until they're accepted
@@ -35,7 +35,9 @@ Notes, links to ADRs, decisions.
 ```
 
 - Every criterion must be checkable by a test, a `run_python_in_editor` check or a build. "Works well" isn't a criterion.
-- Give implementation tasks to the owner of the files (`writeScopes` in the profile). Content (`.uasset`/`.umap`) work waits for the `editor-automation` agent (phase 5); until then, say it's not supported yet.
+- Give implementation tasks to the owner of the files (`writeScopes` in the profile). Content (`.uasset`/`.umap`: levels, actors, data-only Blueprints, Data Assets, montages, StateTrees) goes to `editor-automation`, which changes it only through Unreal Python. For content tasks, `touches` lists package paths (`/Game/Maps/L_Arena`) and the script folder.
+- **Levels**: write the spec yourself in `Specs/levels/<name>.json` (`{"map", "worldPartition", "actors": [{"label", "class", "mesh"?, "location", "rotation" [pitch,yaw,roll], "scale"?, "folder"?}]}`) and, when the request wants visual checks, `Specs/screenshots/<name>.json` (`{"map", "resolution", "exposure", "bookmarks": [{"name", "location", "rotation"}]}`). Point cameras at what matters, from outside the geometry. Acceptance criteria name the spec, `validate_assets` passing, and the screenshot checks.
+- A content task that needs new C++ (a class, a property) depends on a `gameplay-cpp` task for it.
 - Add a QA task for each implementation task: its own id (next number), `owner: qa-testing`, `depends_on` the implementation. Every task, QA included, reports to `Reports/tasks/<its own id>.md`. For requests touching several modules, add a `build-integration` task last (editor and game targets).
 
 ## 2b. Review the plan (every request)
@@ -52,7 +54,7 @@ Notes, links to ADRs, decisions.
 ## 3. Dispatch
 
 - Use the Agent tool with `subagent_type` `ueaio:gameplay-cpp`, `ueaio:qa-testing` or `ueaio:build-integration`. The prompt is short: the task id (`T-nnn`, required: the ADR hook reads it), the task file path, and anything the agent can't read itself. Set the task's `status: in_progress` first.
-- Dispatch only tasks whose `depends_on` are `done`. Independent C++ tasks with non-overlapping `touches` may run in parallel; anything touching the same module or content runs one at a time.
+- Dispatch only tasks whose `depends_on` are `done`. Independent C++ tasks with non-overlapping `touches` may run in parallel; anything touching the same module runs one at a time, and **content tasks always run one at a time** (one warm editor, one editor lock). If an agent reports `locked`, check `editor_status` and dispatch again when the lock is free.
 - When an agent returns, **read its report** `Reports/tasks/<id>.md`, not just its message. Check the VALIDATION lines yourself; if they're vague ("tests pass"), run `run_tests` with the task's filter to confirm.
 
 ## 4. Fix loop

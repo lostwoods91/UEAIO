@@ -20,7 +20,7 @@ Every request follows the same repeatable process. State lives in files in the t
 ### 3. Implementation (agents)
 
 - Tasks without dependencies and with non-overlapping write scopes run in parallel (C++ only).
-- Content tasks run one at a time behind the editor lock.
+- Content tasks run one at a time behind the editor lock; `editor-automation` changes content only through ueaio-tools, from specs the orchestrator writes (`Specs/levels/`, `Specs/screenshots/`).
 - Each agent works only within its scope and ends with a report.
 
 ### 4. Integration (build-integration)

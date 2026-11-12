@@ -255,3 +255,59 @@ def test_session_context_lists_proposed_adrs(project):
 def test_bad_wiring_never_fails():
     proc = subprocess.run([sys.executable, str(HOOK), "nope"], input="{}", capture_output=True, text=True)
     assert proc.returncode == 0
+
+
+# ---------------------------------------------------------------- protect-profile
+
+def profile_edit(project, tool, tool_input, agent=None):
+    data = {"hook_event_name": "PreToolUse", "tool_name": tool, "cwd": str(project),
+            "tool_input": {"file_path": str(project / ".ueaio" / "project.json"), **tool_input}}
+    if agent:
+        data["agent_type"] = agent
+    return run_hook("protect-profile", data)
+
+
+def test_profile_scope_change_denied(project):
+    text = (project / ".ueaio" / "project.json").read_text(encoding="utf-8")
+    r = profile_edit(project, "Edit", {"old_string": '"Source/Game/**"', "new_string": '"Source/Game/**", "Config/**"'})
+    assert denied(r) and "writeScopes" in r["hookSpecificOutput"]["permissionDecisionReason"]
+    data = json.loads(text)
+    data["humanCheckpoints"] = []
+    assert denied(profile_edit(project, "Write", {"content": json.dumps(data)}))
+
+
+def test_profile_other_change_allowed(project):
+    data = json.loads((project / ".ueaio" / "project.json").read_text(encoding="utf-8"))
+    data["editor"] = {"warm": False}
+    assert profile_edit(project, "Write", {"content": json.dumps(data)}) is None
+    assert profile_edit(project, "Edit", {"old_string": '"name": "Game"', "new_string": '"name": "Game2"'}) is None
+
+
+def test_profile_invalid_json_denied(project):
+    assert denied(profile_edit(project, "Write", {"content": "{ not json"}))
+
+
+def test_other_files_ignored_by_protect_profile(project):
+    r = run_hook("protect-profile", {"hook_event_name": "PreToolUse", "tool_name": "Write", "cwd": str(project),
+                                     "tool_input": {"file_path": str(project / "Tasks" / "T-001.md"), "content": "x"}})
+    assert r is None
+
+
+# ---------------------------------------------------------------- editor lock release
+
+def test_report_releases_editor_lock(project):
+    (project / "Reports/tasks").mkdir(parents=True)
+    (project / "Reports/tasks/T-004.md").write_text("TASK: T-004\nSTATUS: SUCCESS\nVALIDATION: ok\n", encoding="utf-8")
+    lock_file = project / ".ueaio" / "editor.lock"
+    lock_file.write_text(json.dumps({"task_id": "T-004", "agent": "editor-automation"}), encoding="utf-8")
+    assert stop(project, "TASK: T-004 — level", agent="ueaio:editor-automation") is None
+    assert not lock_file.exists()
+
+
+def test_report_keeps_other_tasks_lock(project):
+    (project / "Reports/tasks").mkdir(parents=True)
+    (project / "Reports/tasks/T-004.md").write_text("TASK: T-004\nSTATUS: SUCCESS\nVALIDATION: ok\n", encoding="utf-8")
+    lock_file = project / ".ueaio" / "editor.lock"
+    lock_file.write_text(json.dumps({"task_id": "T-009"}), encoding="utf-8")
+    stop(project, "TASK: T-004 — level", agent="ueaio:editor-automation")
+    assert lock_file.exists()

@@ -6,7 +6,7 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
-from .. import engine, envelope, runner
+from .. import engine, envelope, lock, runner, warm
 from ..parsers import ubt
 from ..profile import Profile
 
@@ -36,11 +36,21 @@ def _files_changed(profile: Profile, target: str) -> tuple[bool, Path, str]:
 
 
 def build(profile: Profile, target: str | None = None, config: str | None = None,
-          platform: str | None = None) -> dict[str, Any]:
+          platform: str | None = None, task_id: str | None = None) -> dict[str, Any]:
     d = profile.data
     target = target or d["targets"]["editor"]
     config = config or d["buildConfigs"]["iterate"]
     platform = platform or d["platforms"][0]
+
+    stopped_warm = False
+    if target == d["targets"]["editor"]:
+        # The warm editor has the project's editor DLLs loaded, so linking would fail; and a task
+        # holding the editor lock may be mid-way through content changes.
+        holder = lock.holder_other_than(profile, task_id)
+        if holder is not None:
+            return envelope.make(envelope.LOCKED, f"LOCKED by {lock.describe(holder)}: the editor target can't be "
+                                 "built while another task is changing content.", lock=holder)
+        stopped_warm = warm.stop(profile)
 
     run_dir = runner.new_run_dir(profile.reports_dir, "build")
     cmd = [str(engine.build_bat(profile)), target, platform, config,
@@ -84,4 +94,5 @@ def build(profile: Profile, target: str | None = None, config: str | None = None
         log_path=profile.rel(res.log_path),
         exit_code=res.exit_code,
         log_tail=None if ok or parsed.errors else runner.tail(text),
+        warm_editor_stopped=stopped_warm or None,
     )

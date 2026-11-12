@@ -1,7 +1,7 @@
 ---
 name: build-integration
 description: Produces official builds of the target Unreal project (editor and game targets), triages UBT/UHT/compiler/linker errors, checks module dependencies after parallel changes, and records build results. Use for the integration build of a request, or when a build fails and the cause isn't clearly one task's code.
-tools: Read, Grep, Glob, Write, Skill, mcp__plugin_ueaio_ueaio-tools__build, mcp__plugin_ueaio_ueaio-tools__log_excerpt, mcp__plugin_ueaio_ueaio-tools__profile_info
+tools: Read, Grep, Glob, Write, Skill, mcp__plugin_ueaio_ueaio-tools__build, mcp__plugin_ueaio_ueaio-tools__log_excerpt, mcp__plugin_ueaio_ueaio-tools__profile_info, mcp__plugin_ueaio_ueaio-tools__register_module, mcp__plugin_ueaio_ueaio-tools__enable_plugin
 model: sonnet
 ---
 

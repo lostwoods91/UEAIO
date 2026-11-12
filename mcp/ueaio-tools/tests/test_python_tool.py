@@ -21,8 +21,9 @@ def test_rejects_bad_arguments(tmp_path):
     p = make_project(tmp_path)
     assert "exactly one" in py_tool.run_python_in_editor(p)["summary"]
     assert "exactly one" in py_tool.run_python_in_editor(p, script_path="a.py", code="x")["summary"]
-    assert "mode must be" in py_tool.run_python_in_editor(p, code="x", mode="warm")["summary"]
-    assert "spaces or quotes" in py_tool.run_python_in_editor(p, code="x", args=["a b"])["summary"]
+    assert "mode must be" in py_tool.run_python_in_editor(p, code="x", mode="bogus")["summary"]
+    assert "no GPU" in py_tool.run_python_in_editor(p, code="x", mode="warm", rendering=True)["summary"]
+    assert "spaces or quotes" in py_tool.run_python_in_editor(p, code="x", mode="commandlet", args=["a b"])["summary"]
     assert "outside" in py_tool.run_python_in_editor(p, script_path="../x.py")["summary"]
 
 
@@ -52,3 +53,11 @@ def test_cli_profile_info(tmp_path, capsys):
     make_project(tmp_path)
     assert cli.main(["profile_info", "{}", "--project", str(tmp_path)]) == 0
     assert json.loads(capsys.readouterr().out)["profile"]["name"] == "Game"
+
+
+def test_normalize_args():
+    assert py_tool.normalize_args(None) == []
+    assert py_tool.normalize_args(["a", 1]) == ["a", "1"]
+    assert py_tool.normalize_args("['Reports/a.png', 'b c']") == ["Reports/a.png", "b c"]
+    assert py_tool.normalize_args('["x"]') == ["x"]
+    assert py_tool.normalize_args("Specs/levels/a.json") == ["Specs/levels/a.json"]

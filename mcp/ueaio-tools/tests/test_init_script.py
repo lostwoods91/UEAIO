@@ -133,3 +133,15 @@ def test_refresh_templates_replaces_only_templates(tmp_path, capsys):
     assert (root / ".ueaio/project.json").read_text(encoding="utf-8") == profile_before
 
     assert "updated" not in run(capsys, "refresh-templates", str(root))
+
+
+def test_add_validators_extra_uses_profile_test_prefix(tmp_path, capsys):
+    root = fake_project(tmp_path)
+    run(capsys, "scaffold", str(root), "--engine-root", "C:/UE", "--test-prefix", "MyGame.")
+    run(capsys, "add-editor-module", str(root), "--name", "GameEditor")
+    r = run(capsys, "add-editor-extra", str(root), "--name", "GameEditor", "--extra", "validators")
+    assert r["pluginsEnabled"] == ["DataValidation"]
+    h = (root / "Source/GameEditor/Public/GameEditorValidators.h").read_text(encoding="utf-8")
+    assert "class GAMEEDITOR_API UGameEditorMapValidator : public UEditorValidatorBase" in h
+    test = (root / "Source/GameEditor/Private/Tests/GameEditorValidatorsTest.cpp").read_text(encoding="utf-8")
+    assert '"MyGame.Editor.Validators.Map"' in test and "{{" not in test

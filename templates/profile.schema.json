@@ -114,7 +114,8 @@
       "properties": {
         "warm": { "type": "boolean", "default": true },
         "remoteExecution": { "enum": ["python", "remote-control"], "default": "python" },
-        "idleShutdownMinutes": { "type": "integer", "minimum": 1, "default": 30 }
+        "idleShutdownMinutes": { "type": "integer", "minimum": 1, "default": 30 },
+        "commandTimeoutMinutes": { "type": "integer", "minimum": 1, "default": 30 }
       },
       "additionalProperties": false
     },

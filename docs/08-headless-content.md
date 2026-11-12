@@ -38,8 +38,9 @@ UEAIO never edits the editor UI by hand and never manipulates serialized assets.
 
 ## Visual validation
 
-- **Proven:** in a rendering editor (`run_python_in_editor(mode="editor", rendering=true)`), a transient `SceneCapture2D` per bookmark with manual exposure, after finishing shader compilation and streaming, exported with `RenderingLibrary.export_render_target`. Two runs were pixel-identical. `capture_screenshot` (phase 5) wraps this, using the profile's bookmarks.
+- **Proven:** in a rendering editor (`run_python_in_editor(mode="editor", rendering=true)`), a transient `SceneCapture2D` per bookmark with manual exposure, after finishing shader compilation and streaming, exported with `RenderingLibrary.export_render_target`. Two runs were pixel-identical. `capture_screenshot(spec_path)` (phase 5) wraps this: bookmarks come from `Specs/screenshots/<name>.json`; each image is checked for size, blankness and difference to a committed baseline.
 - Gameplay screenshots (HUD, characters moving) launch the game (`-game` + `HighResShot`) instead.
 - `qa-testing` (and `world-builder` for levels) reviews the images directly: is the level lit, are meshes missing, are there checkerboard materials or floating objects.
-- Optional baseline comparison: Unreal's screenshot functional tests or an image diff in `ueaio-tools`, with per-bookmark tolerance.
-- Screenshots are kept in `Reports/qa/<timestamp>/` so changes are reviewable over time.
+- Baseline comparison in `ueaio-tools`: mean per-channel difference to `Specs/screenshots/baselines/<spec>/<bookmark>.png`, within `tolerance` (default 2/255); `update_baseline=true` stores a passing run.
+- Screenshots are kept in `Reports/screenshots/<timestamp>/` so changes are reviewable over time.
+- **Validation** (phase 5): `validate_assets` runs the engine validators and the project validators from the `validators` editor-module extra (mesh-less StaticMeshActors, empty material slots, actors below KillZ, missing PlayerStart as a warning, Blueprints that don't compile or lost their parent). World Partition maps: only actors stored in the map package are checked.

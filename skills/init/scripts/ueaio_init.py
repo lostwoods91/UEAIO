@@ -6,7 +6,7 @@ Commands (all print JSON to stdout):
   scaffold <project_dir> --engine-root <path> [--engine-version 5.8] [--source-build]
            [--editor-module <Name>] [--test-prefix <Prefix>]
   add-editor-module <project_dir> --name <Name> [--runtime-module <Name>]
-  add-editor-extra <project_dir> --name <EditorModule> --extra statetree
+  add-editor-extra <project_dir> --name <EditorModule> --extra statetree|validators
   enable-plugins <project_dir>
   refresh-templates <project_dir>
 
@@ -32,6 +32,10 @@ EDITOR_EXTRAS = {
     "statetree": {
         "modules": ["AssetTools", "Json", "GameplayTags", "StateTreeModule", "StateTreeEditorModule", "PropertyBindingUtils"],
         "plugins": ["StateTree"],
+    },
+    "validators": {
+        "modules": ["DataValidation"],
+        "plugins": ["DataValidation"],
     },
 }
 STATE_DIRS = ["Tasks", "Reports/tasks", "Docs/ADR", "Specs", "Catalog", "Scripts/Python"]
@@ -257,26 +261,52 @@ def cmd_add_editor_module(args: argparse.Namespace) -> dict:
 
     copy_template_tree(TEMPLATES / "editor-module" / "{{EditorModule}}", project_dir / "Source" / name, values, report)
 
-    modules = data.setdefault("Modules", [])
-    if not any(m.get("Name") == name for m in modules):
-        modules.append({"Name": name, "Type": "Editor", "LoadingPhase": "Default"})
-        write_json(up, data)
+    if add_uproject_module(up, name, "Editor"):
         report["uprojectUpdated"] = True
 
     # Editor target must compile the module.
     target = project_dir / "Source" / f"{up.stem}Editor.Target.cs"
-    if target.is_file():
-        text = target.read_text(encoding="utf-8-sig")
-        if f'"{name}"' not in text:
-            new = re.sub(r'(ExtraModuleNames\.Add(?:Range)?\([^;]*\);)', rf'\1\n\t\tExtraModuleNames.Add("{name}");', text, count=1)
-            if new != text:
-                target.write_text(new, encoding="utf-8")
-                report["editorTargetUpdated"] = target.as_posix()
-            else:
-                report["warning"] = f"Could not find ExtraModuleNames in {target.name}; add \"{name}\" by hand."
-    else:
-        report["warning"] = f"{target.name} not found; add \"{name}\" to the editor target's ExtraModuleNames."
+    status = add_target_module(target, name)
+    if status == "updated":
+        report["editorTargetUpdated"] = target.as_posix()
+    elif status != "present":
+        report["warning"] = status
     return report
+
+
+def add_uproject_module(uproject: Path, name: str, module_type: str, loading_phase: str = "Default") -> bool:
+    """Add a module entry to the .uproject. Returns True if it was added."""
+    data = read_json(uproject)
+    modules = data.setdefault("Modules", [])
+    if any(m.get("Name") == name for m in modules):
+        return False
+    modules.append({"Name": name, "Type": module_type, "LoadingPhase": loading_phase})
+    write_json(uproject, data)
+    return True
+
+
+def add_target_module(target: Path, name: str) -> str:
+    """Add a module to a Target.cs ExtraModuleNames. Returns 'updated', 'present' or a warning message."""
+    if not target.is_file():
+        return f"{target.name} not found; add \"{name}\" to its ExtraModuleNames by hand."
+    text = target.read_text(encoding="utf-8-sig")
+    if f'"{name}"' in text:
+        return "present"
+    new = re.sub(r'(ExtraModuleNames\.Add(?:Range)?\([^;]*\);)', rf'\1\n\t\tExtraModuleNames.Add("{name}");', text, count=1)
+    if new == text:
+        return f"Could not find ExtraModuleNames in {target.name}; add \"{name}\" by hand."
+    target.write_text(new, encoding="utf-8")
+    return "updated"
+
+
+def test_prefix(project_dir: Path) -> str:
+    """The profile's test prefix without the trailing dot (tests.filter), else the .uproject name."""
+    profile = project_dir / ".ueaio/project.json"
+    if profile.is_file():
+        prefix = (read_json(profile).get("tests") or {}).get("filter")
+        if prefix:
+            return prefix.rstrip(".")
+    return find_uproject(project_dir).stem
 
 
 def cmd_add_editor_extra(args: argparse.Namespace) -> dict:
@@ -289,7 +319,8 @@ def cmd_add_editor_extra(args: argparse.Namespace) -> dict:
     build_cs = module_dir / f"{args.name}.Build.cs"
     if not build_cs.is_file():
         raise SystemExit(f"{build_cs} not found; add the editor module first (add-editor-module)")
-    values = {"EditorModule": args.name, "EDITOR_MODULE_API": f"{args.name.upper()}_API"}
+    values = {"EditorModule": args.name, "EDITOR_MODULE_API": f"{args.name.upper()}_API",
+              "TestPrefix": test_prefix(project_dir)}
     report: dict = {}
     copy_template_tree(TEMPLATES / "editor-module-extras" / args.extra, module_dir, values, report)
 
