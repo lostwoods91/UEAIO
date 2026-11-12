@@ -126,8 +126,14 @@ def run_packaged_tests(profile: Profile, filter: str | None = None, build_path: 
     res = runner.run(cmd, run_dir / "stdout.log", cwd=exe.parent, timeout_s=profile.data["tests"]["timeoutSeconds"])
     text = runner.read_text(log_path)
     report = automation.load(report_dir)
-    common: dict[str, Any] = dict(artifacts=[profile.rel(log_path)], duration_s=res.duration_s,
-                                  log_path=profile.rel(log_path), filter=test_filter, build_path=profile.rel(exe))
+    index = report_dir / "index.json"
+    common: dict[str, Any] = dict(artifacts=[profile.rel(log_path)] + ([profile.rel(index)] if index.is_file() else []),
+                                  duration_s=res.duration_s, log_path=profile.rel(log_path), filter=test_filter,
+                                  build_path=profile.rel(exe),
+                                  report_path=profile.rel(index) if index.is_file() else None,
+                                  note=("The game log's 'Failed to load test report html template' error is expected in "
+                                        "packaged builds: only the HTML view is missing; report_path has the results.")
+                                  if index.is_file() else None)
     if report is None or report.total == 0:
         no_match = editor_log.find(text, r"No automation tests matched")
         return envelope.make(

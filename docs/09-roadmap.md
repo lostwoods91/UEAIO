@@ -19,6 +19,14 @@ Build UEAIO incrementally. Having every agent early doesn't matter. What matters
 
 After phase 11, onboard a second, different target project with `ueaio:init` to prove the plugin is really project-agnostic. Any pilot-specific assumption found then is a bug in UEAIO.
 
+## Backlog (found while building, not tied to a phase)
+
+| Item | Why | Found in |
+|---|---|---|
+| `git_diff(base?, paths?)` tool in ueaio-tools: writes the diff (including new untracked files) to `Reports/reviews/` and returns its path and a stat | Diff reviews and "only this line changed" checks depend on git; sessions without a shell (tool-only runs, the reviewer) can't produce a diff, so reviewers read whole files instead | Phase 5 and 6 exit runs |
+| **Orchestrator on Sonnet** (cost experiment): rerun recorded requests (phase 5 test arena, phase 6 request 1 planning) with the main session on Sonnet and the reviewer on Opus; compare cost, turns, review rounds, fix iterations and result quality with the Opus runs. Adopt it if quality holds; record in a pilot ADR and in docs/03 | The orchestrator is the main cost: phase 6 request 1 planning was $2.26, all Opus (1.7M cache-read and 45k output tokens over 57 turns); in the phase 5 exit run the Sonnet agents cost $0.35 of $1.82. Expected 60–70% cheaper per request | Phase 6 request 1 |
+| **Smaller orchestrator context** (cost experiment): the orchestrator reads report summaries (STATUS, VALIDATION, KNOWN ISSUES) instead of whole reports, re-checks with targeted tool calls instead of re-reading files, writes each task file once instead of patching it, and gives the reviewer a diff (`git_diff`) instead of whole files. Measure tokens per turn and cost against the recorded runs | Phase 6 request 1 implementation: $7.13 ($4.00 Opus orchestrator, $3.13 Sonnet agents) over 18 orchestrator turns with about 280k tokens of context per turn (5M cache reads); planning added $2.26, $9.39 in total for the request | Phase 6 request 1 |
+
 ## Spike list (phase 2)
 
 | Spike | Question | Fallback if it fails | Result (phase 2, UE 5.8) |
