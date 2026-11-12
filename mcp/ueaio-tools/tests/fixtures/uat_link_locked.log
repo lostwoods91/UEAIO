@@ -1,0 +1,8 @@
+********** BUILD COMMAND STARTED **********
+Running: C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.exe PilotGameEditor Win64 Development -Project=D:\Dev\UEAIOPilot\PilotGame.uproject
+  LINK : fatal error LNK1104: cannot open file 'D:\Dev\UEAIOPilot\Binaries\Win64\UnrealEditor-PilotGame.dll'
+  LINK : fatal error LNK1104: cannot open file 'D:\Dev\UEAIOPilot\Binaries\Win64\UnrealEditor-PilotGameEditor.dll'
+Result: Failed (OtherCompilationError)
+ERROR: Command failed (Result:6): C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.exe PilotGameEditor Win64 Development. See logfile for details: 'UBA-PilotGameEditor-Win64-Development.txt'
+AutomationTool exiting with ExitCode=6 (6)
+BUILD FAILED

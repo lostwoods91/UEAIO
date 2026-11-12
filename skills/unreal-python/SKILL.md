@@ -16,6 +16,7 @@ All scripts run through `ueaio-tools.run_python_in_editor`. Never edit `.uasset`
 - **Validate:** `validate_assets(paths=[...saved packages...])` after saving; the project validators catch mesh-less StaticMeshActors, empty material slots (checkerboard), actors below KillZ, missing PlayerStart (warning), broken Blueprints.
 - **Deleting content:** in UE 5.8 headless runs, `EditorAssetLibrary.delete_asset` removes the asset from the editor but leaves the file on disk (known issue). Prefer create-or-update over delete; if something must go, report it for the human.
 - Args may contain spaces in warm mode; cold modes (`commandlet`, `editor`) still don't allow them.
+- **Maps for packaged tests** must be listed in `Config/DefaultGame.ini` (`+MapsToCook`); that file belongs to the C++ owner (`gameplay-cpp`), so report the map path in NEXT STEPS when you create a test map.
 
 ## Before writing a script
 
@@ -60,6 +61,25 @@ Per bookmark: spawn a transient `SceneCapture2D`; `capture_source = SCS_FINAL_CO
 - Compile, then check `editor.list_nodes_with_errors()` is empty.
 - AnimBP: `AnimBlueprintFactory` with `target_skeleton` and `parent_class` = the C++ `UAnimInstance`. Keep all logic and state in C++; graphs stay flat (blend spaces, Blend Poses by Enum/Bool, `Slot'DefaultSlot'`, IK). Read the blend space's axes first (`blend_parameters`): wiring Speed to the wrong axis silently gives an idle pose.
 - Not possible from Python: state machine states and transitions (no actions inside state machine graphs), Behavior Tree graphs.
+
+## Enhanced Input (proven phase 6)
+
+```python
+ia = tools.create_asset("IA_Move", folder, unreal.InputAction, None)            # or load_asset
+ia.set_editor_property("value_type", unreal.InputActionValueType.AXIS2D)
+imc = tools.create_asset("IMC_Default", folder, unreal.InputMappingContext, unreal.InputMappingContext_Factory())
+imc.unmap_all()                                                                    # create-or-update
+key = unreal.Key(); key.set_editor_property("key_name", "W")
+imc.map_key(ia, key)                                                               # returns a copy
+data = imc.get_editor_property("default_key_mappings")                             # `mappings` is deprecated
+mappings = data.get_editor_property("mappings")
+m = mappings[len(mappings) - 1]
+m.set_editor_property("modifiers", [unreal.new_object(unreal.InputModifierSwizzleAxis, outer=imc)])
+mappings[len(mappings) - 1] = m
+data.set_editor_property("mappings", mappings); imc.set_editor_property("default_key_mappings", data)
+```
+
+Modifiers and triggers are instanced objects: create them with `new_object(..., outer=<the asset>)`; they survive save and reload. WASD on an Axis2D action: D (none), A (Negate), W (SwizzleAxis), S (SwizzleAxis + Negate). Key names are `unreal.Key` names (`W`, `SpaceBar`, `LeftShift`, `LeftMouseButton`, `Mouse2D`).
 
 ## Montages
 

@@ -10,6 +10,7 @@ import pytest
 from ueaio_tools.profile import load
 from ueaio_tools import lock, warm
 from ueaio_tools.tools import content
+from ueaio_tools.tools import package as pkg
 from ueaio_tools.tools.build import build
 from ueaio_tools.tools.python import run_python_in_editor
 from ueaio_tools.tools.tests import run_tests
@@ -165,6 +166,18 @@ def test_build_stops_warm_editor(profile):
     r = build(profile)
     assert r["status"] == "ok" and r.get("warm_editor_stopped"), r
     assert not warm.status(profile)["running"]
+
+
+def test_package_and_packaged_tests(profile):
+    """Needs at least one ClientContext test under tests.functionalFilter whose map is in MapsToCook."""
+    r = pkg.package(profile)
+    assert r["status"] == "ok" and r["build_path"].endswith(".exe"), r
+    t = pkg.run_packaged_tests(profile)
+    assert t["status"] == "ok" and t["tests"], t
+    none = pkg.run_packaged_tests(profile, "UEAIO.NoSuchTest.")
+    assert none["status"] == "failed" and "No tests matched" in none["summary"]
+    launch = pkg.launch_test(profile, seconds=10)
+    assert launch["status"] == "ok", launch
 
 
 def test_zz_cleanup_test_map(profile):

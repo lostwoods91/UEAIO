@@ -72,4 +72,5 @@ UEAIO_PILOT=D:/Dev/UEAIOPilot uv run pytest -m engine
 - **LFS lockable files are read-only** in the working copy; `checkout_content` makes packages writable (`git lfs lock`, or a local chmod without a lock server).
 - **Content deletion** leaves files on disk in UE 5.8 headless runs (known issue, docs/05).
 - Engine tests: `UEAIO_PILOT=<project> uv run pytest -m engine` (13 tests: build, run_tests, cold and warm Python, lock, query, validate incl. a broken map, screenshots with baseline, build stopping the warm editor).
+- **Packaged builds** (phase 6): `tools/package.py` (`package`, `run_packaged_tests`, `launch_test`), `parsers/uat.py`. Packages go to `<project>/Saved/UEAIO/Packages/<platform>-<config>/`. Packaged tests use the same `index.json` parser as `run_tests`.
 - Hooks run with `python` from `PATH` (3.11+).

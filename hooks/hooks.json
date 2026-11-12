@@ -17,6 +17,12 @@
         ]
       },
       {
+        "matcher": "mcp__plugin_ueaio_ueaio-tools__package|mcp__plugin_ueaio_ueaio-tools__launch_test|mcp__plugin_ueaio_ueaio-tools__run_packaged_tests",
+        "hooks": [
+          { "type": "command", "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/ueaio_hook.py\" restrict-packaging" }
+        ]
+      },
+      {
         "matcher": "Agent|Task",
         "hooks": [
           { "type": "command", "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/ueaio_hook.py\" require-adr-approval" }

@@ -26,7 +26,7 @@ UEAIO never edits the editor UI by hand and never manipulates serialized assets.
 | UMG / CommonUI | **Proven (Go).** `UCommonActivatableWidget` subclasses build their `WidgetTree` in C++ in an `Initialize()` override (`NativeOnInitialized` needs a player context). Bindings are C++ functions; visuals checked by rendering to PNG with `FWidgetRenderer`. No Widget Blueprint designer work. | low |
 | Niagara | Reference and parameterize existing systems (FAB, samples, engine content) from C++ and Data Assets. No graph authoring. | medium |
 | Lighting / post-process | Actors and volumes placed and configured from Python; validated by screenshots | medium |
-| Input | Enhanced Input actions and mapping contexts created from Python, bound in C++ | low |
+| Input | **Proven (Go, phase 6).** Enhanced Input actions and mapping contexts created from Python (`map_key`, modifiers as instanced objects with the asset as outer), bound in C++ | low |
 | Sound | Reference imported waves/MetaSounds from Data Assets; no graph authoring | low |
 
 ## External assets (FAB and others)

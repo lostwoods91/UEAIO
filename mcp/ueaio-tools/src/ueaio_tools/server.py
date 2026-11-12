@@ -12,6 +12,7 @@ from .engine import EngineError
 from .profile import Profile, ProfileError, load
 from .tools import checkout as _checkout
 from .tools import content as _content
+from .tools import package as _package
 from .tools import project as _project
 from .tools.build import build as _build
 from .tools.logs import log_excerpt as _log_excerpt
@@ -157,6 +158,34 @@ async def checkout_content(packages: list[str], task_id: str) -> dict[str, Any]:
     packages: package paths like /Game/Maps/L_Arena.
     """
     return await _with_profile(_checkout.checkout_content, packages, task_id)
+
+
+@server.tool()
+async def package(platform: str | None = None, config: str | None = None, task_id: str | None = None) -> dict[str, Any]:
+    """Build, cook, stage, pak and archive the game (RunUAT BuildCookRun) into Saved/UEAIO/Packages/<platform>-<config>.
+
+    Defaults: the first platform and buildConfigs.iterate. Stops the warm editor first; returns "locked" while
+    another task holds the editor lock. Only maps in the packaging settings (MapsToCook) and the default maps
+    are cooked. Returns build_path (the game exe) for run_packaged_tests and launch_test.
+    """
+    return await _with_profile(_package.package, platform, config, task_id)
+
+
+@server.tool()
+async def run_packaged_tests(filter: str | None = None, build_path: str | None = None) -> dict[str, Any]:
+    """Run automation tests inside the packaged game (default filter: tests.functionalFilter).
+
+    Only tests flagged EAutomationTestFlags::ClientContext exist in a packaged build. Uses the latest package
+    unless build_path is given. Results come from the automation report (the game exits 0 even on failures).
+    """
+    return await _with_profile(_package.run_packaged_tests, filter, build_path)
+
+
+@server.tool()
+async def launch_test(seconds: int | None = None, build_path: str | None = None) -> dict[str, Any]:
+    """Start the packaged game on its default map for `seconds` (default tests.launchTestSeconds) and check
+    it loads a map and doesn't log fatal errors, assertions, ensures or crashes."""
+    return await _with_profile(_package.launch_test, seconds, build_path)
 
 
 @server.tool()

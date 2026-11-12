@@ -311,3 +311,23 @@ def test_report_keeps_other_tasks_lock(project):
     lock_file.write_text(json.dumps({"task_id": "T-009"}), encoding="utf-8")
     stop(project, "TASK: T-004 — level", agent="ueaio:editor-automation")
     assert lock_file.exists()
+
+
+# ---------------------------------------------------------------- restrict-packaging
+
+def mcp_call(project, tool, agent=None):
+    data = {"hook_event_name": "PreToolUse", "tool_name": f"mcp__plugin_ueaio_ueaio-tools__{tool}",
+            "cwd": str(project), "tool_input": {}}
+    if agent:
+        data["agent_type"] = agent
+    return run_hook("restrict-packaging", data)
+
+
+def test_packaging_callers(project):
+    assert mcp_call(project, "package") is None                                   # orchestrator
+    assert mcp_call(project, "package", "ueaio:build-integration") is None
+    assert denied(mcp_call(project, "package", "ueaio:gameplay-cpp"))
+    assert denied(mcp_call(project, "launch_test", "ueaio:qa-testing"))
+    assert mcp_call(project, "run_packaged_tests", "ueaio:qa-testing") is None
+    assert denied(mcp_call(project, "run_packaged_tests", "ueaio:editor-automation"))
+    assert mcp_call(project, "build", "ueaio:gameplay-cpp") is None               # not a packaging tool

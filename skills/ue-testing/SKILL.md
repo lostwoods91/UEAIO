@@ -1,6 +1,6 @@
 ---
 name: ue-testing
-description: How to run Unreal automation tests through ueaio-tools (run_tests, log_excerpt), write a minimal C++ automation test under the profile's prefix, and judge pass/fail. Use when validating a task, when the user asks to run tests, or when adding tests.
+description: How to run Unreal automation tests through ueaio-tools (run_tests, run_packaged_tests, log_excerpt), write C++ automation tests and game-context functional tests that also run in a packaged build, and judge pass/fail. Use when validating a task, when the user asks to run tests, or when adding tests.
 ---
 
 # Testing with ueaio-tools
@@ -48,3 +48,45 @@ bool FHealthDamageTest::RunTest(const FString& Parameters)
 ```
 
 Use `<TestPrefix>.Smoke.` for tests that are fast and should run on every task.
+
+## Functional tests (game context, packaged builds)
+
+Gameplay that needs a running game (a pawn, movement, abilities, a map) is tested with **functional tests**: automation tests flagged for game context, named under `tests.functionalFilter` (default `<Project>.Functional.`). The same test runs in the editor (`run_tests`, as a play session) and in the packaged game (`run_packaged_tests`).
+
+```cpp
+#include "Misc/AutomationTest.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Tests/AutomationCommon.h"
+
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FCheckSomethingCommand, FAutomationTestBase*, Test);
+bool FCheckSomethingCommand::Update()
+{
+	UWorld* World = nullptr;   // the Game or PIE world context
+	for (const FWorldContext& C : GEngine->GetWorldContexts())
+		if ((C.WorldType == EWorldType::Game || C.WorldType == EWorldType::PIE) && C.World()) World = C.World();
+	if (!World) { Test->AddError(TEXT("No game world")); return true; }
+	// Drive the pawn through its C++ API (e.g. AddMovementInput, ability activation) and assert on state.
+	return true;   // false = run again next frame (poll until a condition or a timeout)
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoveTest, "<Project>.Functional.Player.Move",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FMoveTest::RunTest(const FString& Parameters)
+{
+	AutomationOpenMap(TEXT("/Game/Maps/L_PlayerTest"));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(1.0f));      // let the pawn spawn
+	ADD_LATENT_AUTOMATION_COMMAND(FCheckSomethingCommand(this));
+	return true;
+}
+#endif
+```
+
+Rules learned on UE 5.8:
+- **Flags:** `ClientContext` makes the test exist in a packaged game; `EditorContext` lets `run_tests` run it too (in a play session). Tests flagged `EditorContext` only don't exist in a packaged build.
+- **Maps must be cooked:** only the default maps and those in `[/Script/UnrealEd.ProjectPackagingSettings] +MapsToCook=(FilePath="/Game/...")` (Config/DefaultGame.ini) are in the package. A missing one logs "The map '...' does not exist" and the test fails.
+- **No editor APIs** (`GEditor`, `UnrealEd`, editor subsystems) in functional tests: they don't exist in a packaged build.
+- **Errors logged during the test fail it**, including engine warnings logged as errors (e.g. CommonUI without `CommonGameViewportClient`: set `[/Script/Engine.Engine] GameViewportClientClassName=/Script/CommonUI.CommonGameViewportClient`). Fix the cause; don't suppress.
+- Drive input through the pawn's C++ API (movement input, ability activation by class or tag), not by simulating key presses: it's deterministic headless.
+- Wait on conditions with a latent command that returns `false` until true, with a timeout that adds an error; avoid long fixed waits.
+
+Running packaged: `build-integration` calls `package()` (about 30–60 s incrementally), then `run_packaged_tests()` (seconds). The game exits 0 even when tests fail; trust the tool's result, which reads the automation report.

@@ -122,6 +122,7 @@ def _derive(data: dict[str, Any]) -> None:
     tests = data.setdefault("tests", {})
     tests.setdefault("filter", f"{stem}.")
     tests.setdefault("smokeFilter", f"{stem}.Smoke.")
+    tests.setdefault("functionalFilter", f"{stem}.Functional.")
 
 
 def load(start: Path | None = None) -> Profile:

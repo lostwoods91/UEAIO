@@ -58,6 +58,7 @@
       "properties": {
         "filter": { "type": "string" },
         "smokeFilter": { "type": "string" },
+        "functionalFilter": { "type": "string" },
         "launchTestSeconds": { "type": "integer", "minimum": 1, "default": 30 },
         "timeoutSeconds": { "type": "integer", "minimum": 30, "default": 1800 }
       },

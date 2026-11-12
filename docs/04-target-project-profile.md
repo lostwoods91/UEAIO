@@ -37,6 +37,7 @@ The profile is the contract between UEAIO and a target Unreal project. The plugi
   "tests": {
     "filter": "<TestPrefix>.",               // automation test prefix run by default
     "smokeFilter": "<TestPrefix>.Smoke.",    // fast subset for every task
+    "functionalFilter": "<TestPrefix>.Functional.",  // game-context tests, also run in packaged builds
     "launchTestSeconds": 30
   },
   "content": {

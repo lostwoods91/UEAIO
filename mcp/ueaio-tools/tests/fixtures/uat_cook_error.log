@@ -1,0 +1,9 @@
+********** BUILD COMMAND STARTED **********
+********** BUILD COMMAND COMPLETED **********
+********** COOK COMMAND STARTED **********
+LogCook: Display: Cooked packages 10 Packages Remain 2 Total 12
+[2026.11.12-06.37.10:000][  0]LogCook: Error: Unable to cook package for platform because it is unable to be loaded: /Game/Maps/L_Missing
+LogCook: Warning: Package /Game/Maps/L_Old references a missing asset
+ERROR: Cook failed.
+AutomationTool exiting with ExitCode=25 (Error_UnknownCookFailure)
+BUILD FAILED

@@ -1,0 +1,11 @@
+********** BUILD COMMAND STARTED **********
+********** BUILD COMMAND COMPLETED **********
+********** COOK COMMAND STARTED **********
+********** COOK COMMAND COMPLETED **********
+********** STAGE COMMAND STARTED **********
+********** STAGE COMMAND COMPLETED **********
+********** ARCHIVE COMMAND STARTED **********
+********** ARCHIVE COMMAND COMPLETED **********
+BuildCookRun time: 53.22 s
+BUILD SUCCESSFUL
+AutomationTool exiting with ExitCode=0 (Success)

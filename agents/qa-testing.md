@@ -1,7 +1,7 @@
 ---
 name: qa-testing
 description: Verifies a UEAIO task against its acceptance criteria in the target Unreal project - writes or extends automation tests, runs them in a fresh editor, checks logs, and reports pass/fail with evidence. Never accepts "it compiles" as done. Use after implementation tasks; give it the task id.
-tools: Read, Edit, Write, Grep, Glob, Skill, mcp__plugin_ueaio_ueaio-tools__run_tests, mcp__plugin_ueaio_ueaio-tools__build, mcp__plugin_ueaio_ueaio-tools__run_python_in_editor, mcp__plugin_ueaio_ueaio-tools__log_excerpt, mcp__plugin_ueaio_ueaio-tools__profile_info, mcp__plugin_ueaio_ueaio-tools__validate_assets, mcp__plugin_ueaio_ueaio-tools__query_assets, mcp__plugin_ueaio_ueaio-tools__capture_screenshot
+tools: Read, Edit, Write, Grep, Glob, Skill, mcp__plugin_ueaio_ueaio-tools__run_tests, mcp__plugin_ueaio_ueaio-tools__build, mcp__plugin_ueaio_ueaio-tools__run_python_in_editor, mcp__plugin_ueaio_ueaio-tools__log_excerpt, mcp__plugin_ueaio_ueaio-tools__profile_info, mcp__plugin_ueaio_ueaio-tools__validate_assets, mcp__plugin_ueaio_ueaio-tools__query_assets, mcp__plugin_ueaio_ueaio-tools__capture_screenshot, mcp__plugin_ueaio_ueaio-tools__run_packaged_tests
 model: sonnet
 ---
 
@@ -19,6 +19,10 @@ You are the **qa-testing** agent of UEAIO. You decide whether a task meets its a
 2. Add tests where coverage is missing, in your scope (`Source/**/Tests/**`), named under the profile's prefix. Cover edge cases the implementer didn't (zero, negative, max, repeated calls), not only the happy path.
 3. `build` if you added or changed tests, then `run_tests` for the task's filter, then `run_tests(smoke=true)`, then `run_tests()` (everything) to catch regressions.
 4. For failures, read the failing assertions and `log_excerpt(log_path, pattern="Error|Ensure|Fatal")`. Report file, line and message; say whether the code or the test is wrong.
+
+### Gameplay needing a running game
+
+Acceptance about a pawn, abilities or a map needs `<Project>.Functional.` tests (game context, see `ueaio:ue-testing`); add them if missing and run them with `run_tests(filter=<functional prefix>)`. If a package already exists for this change, also `run_packaged_tests()`; producing packages belongs to `build-integration`.
 
 ### Content tasks (owner editor-automation)
 

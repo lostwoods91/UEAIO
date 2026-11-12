@@ -7,6 +7,7 @@ Hooks:
   block-binary-assets   PreToolUse  Write/Edit/MultiEdit/NotebookEdit/Bash/PowerShell
   enforce-write-scope   PreToolUse  Write/Edit/MultiEdit/NotebookEdit
   restrict-engine-calls PreToolUse  Bash/PowerShell
+  restrict-packaging    PreToolUse  ueaio-tools package / launch_test / run_packaged_tests
   protect-profile       PreToolUse  Write/Edit/MultiEdit on .ueaio/project.json (writeScopes, humanCheckpoints)
   require-adr-approval  PreToolUse  Agent/Task (main session dispatching an implementation agent)
   require-report        SubagentStop (reports; the architect-reviewer's VERDICT line; frees the editor lock)
@@ -170,6 +171,27 @@ def enforce_write_scope(data: dict[str, Any], root: Path, profile: dict[str, Any
                     if agent is None else "Report the needed change in NEXT STEPS so the orchestrator routes it.")
             deny(f"UEAIO: {who} may not write {rel}. Allowed: {', '.join(allowed) or 'nothing'}. {hint}")
             return
+
+
+MCP_PREFIX = "mcp__plugin_ueaio_ueaio-tools__"
+# Who may call the packaging tools besides the orchestrator (docs/06).
+PACKAGING_CALLERS = {
+    "package": {"build-integration"},
+    "launch_test": {"build-integration"},
+    "run_packaged_tests": {"build-integration", "qa-testing"},
+}
+
+
+def restrict_packaging(data: dict[str, Any], root: Path, profile: dict[str, Any]) -> None:
+    tool = str(data.get("tool_name") or "")
+    if not tool.startswith(MCP_PREFIX):
+        return
+    allowed = PACKAGING_CALLERS.get(tool[len(MCP_PREFIX):])
+    agent = agent_name(data)
+    if allowed is None or agent is None or agent in allowed:
+        return
+    deny(f"UEAIO: agent '{agent}' may not call {tool[len(MCP_PREFIX):]}; only {', '.join(sorted(allowed))} "
+         "(or the orchestrator) may. Report the need in NEXT STEPS.")
 
 
 def restrict_engine_calls(data: dict[str, Any], root: Path, profile: dict[str, Any]) -> None:
@@ -383,6 +405,7 @@ HOOKS = {
     "block-binary-assets": block_binary_assets,
     "enforce-write-scope": enforce_write_scope,
     "restrict-engine-calls": restrict_engine_calls,
+    "restrict-packaging": restrict_packaging,
     "protect-profile": protect_profile,
     "require-adr-approval": require_adr_approval,
     "require-report": require_report,

@@ -22,9 +22,9 @@
 | `checkout_content(packages, task_id)` | `git lfs lock` per package (when `git.lockContent` and a remote exists), else clears the read-only flag locally with a warning | files made writable; takes the editor lock for the task |
 | `register_module(name, module_type, adr, owner?)` / `enable_plugin(name, adr)` | typed edits of the `.uproject`, target `ExtraModuleNames` and the owner's write scope | refused unless the ADR exists with `Status: accepted` |
 | `capture_screenshot(spec_path, update_baseline?, tolerance?)` | cold rendering editor: a transient `SceneCapture2D` per bookmark of the spec (`Specs/screenshots/*.json`), manual exposure | PNGs in `Reports/screenshots/<ts>/`; per image: size, not blank (grey-level spread), mean difference to `Specs/screenshots/baselines/<spec>/` within tolerance |
-| `cook(platform?, config?)` | `RunUAT.bat BuildCookRun -project=<uproject> -platform=<p> -clientconfig=<c> -cook -skipstage` | status, cook errors (missing references, failed packages) |
-| `package(platform?, config?)` | `RunUAT.bat BuildCookRun ... -build -cook -stage -pak -archive -archivedirectory=<dir>` | status, artifact path, size |
-| `launch_test(build_path?, seconds?)` | start the packaged exe with `-unattended -log`, wait N seconds, scan log for `Fatal`, `Ensure`, crash | pass/fail, crash callstack excerpt |
+| `package(platform?, config?, task_id?)` | `RunUAT.bat BuildCookRun ... -build -cook -stage -pak -archive -archivedirectory=Saved/UEAIO/Packages/<platform>-<config>` (stops the warm editor: the build also relinks editor DLLs for the cook) | status, compile/cook/UAT errors, failing stage, `build_path` (exe), size; `locked` while another task holds the editor lock |
+| `run_packaged_tests(filter?, build_path?)` | packaged exe `-ExecCmds="Automation RunTests <filter>" -TestExit="Automation Test Queue Empty" -ReportExportPath=<dir> -unattended -nullrhi`; default filter `tests.functionalFilter` | per-test results from the report (the game exits 0 even on failures), critical log lines; only `ClientContext` tests exist in a package |
+| `launch_test(seconds?, build_path?)` | start the packaged exe with `-unattended -nullrhi -log`, wait `tests.launchTestSeconds`, scan the log | pass/fail (a map loaded, no Fatal/assert/ensure/crash), log tail |
 | `editor_status()` / `editor_restart()` / `release_editor_lock(task_id)` | — | warm editor state and lock holder; restart stops the editor and clears the lock |
 | `log_excerpt(log_path, pattern?)` | — | filtered lines from a saved log |
 
