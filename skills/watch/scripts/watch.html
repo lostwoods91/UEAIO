@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UEAIO Run Watch</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e2dd;
+    --ok: #1f7a3f; --ok-bg: #e6f4ea; --run: #8a5a00; --run-bg: #fff3d6; --todo: #6b6b66; --todo-bg: #efefec;
+    --bad: #a52a2a; --bad-bg: #fbe9e9; --accent: #3d5a99;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161615; --panel: #1f1f1d; --text: #ecebe6; --muted: #9b9a93; --line: #34332f;
+      --ok: #7fd19b; --ok-bg: #1d3325; --run: #f0c060; --run-bg: #3a2f14; --todo: #a3a29b; --todo-bg: #2b2b28;
+      --bad: #f19a9a; --bad-bg: #3d2020; --accent: #9db4ec;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161615; --panel: #1f1f1d; --text: #ecebe6; --muted: #9b9a93; --line: #34332f;
+    --ok: #7fd19b; --ok-bg: #1d3325; --run: #f0c060; --run-bg: #3a2f14; --todo: #a3a29b; --todo-bg: #2b2b28;
+    --bad: #f19a9a; --bad-bg: #3d2020; --accent: #9db4ec;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-bottom: 16px; }
+  h1 { font-size: 18px; margin: 0; }
+  .meta { color: var(--muted); font-size: 13px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { border-top: 0; color: var(--muted); font-weight: 500; font-size: 12px; }
+  .id { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
+  .s-done { color: var(--ok); background: var(--ok-bg); }
+  .s-in_progress, .s-review { color: var(--run); background: var(--run-bg); }
+  .s-todo { color: var(--todo); background: var(--todo-bg); }
+  .s-blocked, .s-FAILED, .s-BLOCKED { color: var(--bad); background: var(--bad-bg); }
+  .s-SUCCESS { color: var(--ok); background: var(--ok-bg); }
+  .s-PARTIAL { color: var(--run); background: var(--run-bg); }
+  .note { color: var(--muted); font-size: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { padding: 6px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 110px 1fr; gap: 10px; }
+  li:first-child { border-top: 0; }
+  .who { color: var(--accent); font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+  .tool { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+  .res { font-size: 12.5px; color: var(--muted); }
+  .res.ok::before { content: "✓ "; color: var(--ok); }
+  .res.bad::before { content: "✗ "; color: var(--bad); }
+  .say { font-style: italic; }
+  .wrap { overflow-x: auto; }
+  @media (max-width: 640px) {
+    li { grid-template-columns: 1fr; gap: 2px; }
+    .hide-sm { display: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>UEAIO run watch</h1>
+    <span class="meta" id="project"></span>
+    <span class="meta" id="run">loading…</span>
+  </header>
+  <section>
+    <h2>Tasks</h2>
+    <div class="wrap"><table>
+      <thead><tr><th>Task</th><th>Title</th><th class="hide-sm">Owner</th><th>Status</th><th>Report</th></tr></thead>
+      <tbody id="tasks"></tbody>
+    </table></div>
+  </section>
+  <section>
+    <h2>Editor</h2>
+    <div class="chips" id="editor"></div>
+  </section>
+  <section>
+    <h2>Latest steps (newest first)</h2>
+    <ol id="steps"></ol>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pill = (s) => s ? `<span class="pill s-${esc(s)}">${esc(s)}</span>` : "";
+
+async function refresh() {
+  let st;
+  try { st = await (await fetch("/api/state", { cache: "no-store" })).json(); }
+  catch { $("run").textContent = "watcher not reachable"; return; }
+  const fin = st.finished;
+  $("project").textContent = st.project || "";
+  $("run").textContent = !st.run ? "no run yet"
+    : fin ? `${st.run}: finished (${fin.turns} turns, ${fin.minutes} min, $${(fin.cost || 0).toFixed(2)})`
+    : `${st.run}: ${st.updated_s_ago < 120 ? "active" : "idle"}, last activity ${st.updated_s_ago}s ago`;
+  $("tasks").innerHTML = st.tasks.map((t) => `<tr>
+      <td class="id">${esc(t.id)}</td>
+      <td>${esc(t.title)}${t.note ? `<div class="note">${esc(t.note)}</div>` : ""}</td>
+      <td class="hide-sm">${esc(t.owner)}</td>
+      <td>${pill(t.status)}</td>
+      <td>${pill(t.report)}</td></tr>`).join("");
+  const lock = st.lock ? `lock: ${esc(st.lock.task_id)} (${esc(st.lock.agent || "agent")})` : "lock free";
+  $("editor").innerHTML = `<span class="pill ${st.warm_editor ? "s-in_progress" : "s-todo"}">warm editor ${st.warm_editor ? "running" : "stopped"}</span>
+    <span class="pill ${st.lock ? "s-in_progress" : "s-todo"}">${lock}</span>`;
+  $("steps").innerHTML = st.events.slice().reverse().map((e) => `<li>
+      <span class="who">${esc(e.who)}</span>
+      <span>${e.kind === "say" ? `<span class="say">${esc(e.text)}</span>`
+        : `<span class="tool">${esc(e.tool)}</span> ${esc(e.text)}
+           ${e.result !== null ? `<div class="res ${e.ok ? "ok" : "bad"}">${esc(e.result)}</div>` : `<div class="res">running…</div>`}`}</span>
+    </li>`).join("");
+}
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

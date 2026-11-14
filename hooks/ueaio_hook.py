@@ -36,7 +36,7 @@ SHELL_TOOLS = {"Bash", "PowerShell"}
 REPORTING_AGENTS = {"gameplay-cpp", "editor-automation", "build-integration", "qa-testing",
                     "world-builder", "asset-integration", "ui-ux", "vfx-lighting",
                     "combat", "enemy-ai", "character-animation"}
-ORCHESTRATOR_EXTRA_SCOPES = [".ueaio/**", "CLAUDE.md"]
+ORCHESTRATOR_EXTRA_SCOPES = [".ueaio/**", "CLAUDE.md", ".claude/launch.json"]
 DISPATCH_TOOLS = {"Agent", "Task"}
 REVIEWER = "architect-reviewer"
 

@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""UEAIO run watcher: a small local page that follows an orchestrated request live.
+
+    python watch_server.py [--project <dir>] [--transcripts <dir or .jsonl>] [--port 8765] [--open]
+
+Shows the request's tasks (Tasks/*.md status and their Reports/tasks/<id>.md STATUS), the warm editor
+and editor lock, and the latest steps of the orchestrator and its agents with each tool result.
+
+Transcripts, newest file in --transcripts:
+- a Claude Code session (default: <CLAUDE_CONFIG_DIR or ~/.claude>/projects/<project slug>/): the
+  orchestrator's <session>.jsonl plus each agent's <session>/subagents/agent-*.jsonl (+ .meta.json);
+- or a `claude -p --output-format stream-json` capture, where agent steps carry parent_tool_use_id.
+
+Standard library only; read-only; binds to 127.0.0.1.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+FRONTMATTER = re.compile(r"^---\s*\n(.*?)\n---", re.DOTALL)
+TOOL_PREFIX = "mcp__plugin_ueaio_ueaio-tools__"
+TASK_FILE = re.compile(r"Tasks[\\/]+(T-\d{3})")
+RECENT_S = 6 * 3600          # transcripts this close to the newest one belong to the same request
+
+
+# ---------------------------------------------------------------------------------------- locations
+
+def find_project(start: Path) -> Path:
+    for folder in (start.resolve(), *start.resolve().parents):
+        if (folder / ".ueaio" / "project.json").is_file():
+            return folder
+    raise SystemExit(f"No .ueaio/project.json in {start} or its parents; pass --project.")
+
+
+def project_slug(project: Path) -> str:
+    """Claude Code's folder name for a project: every non-alphanumeric character becomes '-'."""
+    return re.sub(r"[^A-Za-z0-9]", "-", str(project.resolve()))
+
+
+def default_transcripts(project: Path) -> Path:
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    return config / "projects" / project_slug(project)
+
+
+def transcript_files(location: Path) -> list[Path]:
+    if location.is_file():
+        return [location]
+    return sorted((p for p in location.glob("*.jsonl") if p.is_file()), key=lambda p: p.stat().st_mtime)
+
+
+# ------------------------------------------------------------------------------------------- tasks
+
+def _field(fm: str, key: str) -> str:
+    m = re.search(rf"^{key}:\s*(.*)$", fm, re.MULTILINE)
+    return m.group(1).strip() if m else ""
+
+
+def read_tasks(project: Path) -> list[dict[str, Any]]:
+    out = []
+    for f in sorted((project / "Tasks").glob("T-*.md")):
+        fm = FRONTMATTER.match(f.read_text(encoding="utf-8", errors="replace"))
+        if not fm:
+            continue
+        fm_text = fm.group(1)
+        tid = _field(fm_text, "id") or f.stem[:5]
+        status, _, note = _field(fm_text, "status").partition("#")
+        report = project / "Reports" / "tasks" / f"{tid}.md"
+        report_status = ""
+        if report.is_file():
+            m = re.search(r"^\s*STATUS:\s*(\S+)", report.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
+            report_status = m.group(1) if m else "?"
+        out.append({"id": tid, "title": _field(fm_text, "title"), "owner": _field(fm_text, "owner"),
+                    "status": status.strip(), "note": note.strip(), "report": report_status})
+    return out
+
+
+# -------------------------------------------------------------------------------------- transcripts
+
+def _short(value: Any, n: int = 140) -> str:
+    s = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    s = " ".join(s.split())
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def _describe(name: str, inp: dict[str, Any]) -> str:
+    if name in ("Agent", "Task"):
+        return f"{str(inp.get('subagent_type', '')).replace('ueaio:', '')}: {inp.get('description', '')}"
+    if name == "SendMessage":
+        return inp.get("summary") or _short(inp.get("message", ""), 80)
+    for key in ("script_path", "file_path", "filter", "spec_path", "path", "paths", "pattern", "skill", "packages",
+                "target", "code", "command"):
+        if inp.get(key):
+            return f"{key}={_short(inp[key], 90)}"
+    return _short({k: v for k, v in inp.items() if k not in ("content", "new_string", "old_string")}, 90)
+
+
+def _result_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    return " ".join(x.get("text", "") for x in content or [] if isinstance(x, dict))
+
+
+class Run:
+    """Events of one transcript (and its agents' files), in order."""
+
+    def __init__(self) -> None:
+        self.events: list[dict[str, Any]] = []
+        self.calls: dict[str, dict[str, Any]] = {}
+        self.agent_of_call: dict[str, str] = {}
+        self.task_ids: set[str] = set()
+        self.finished: dict[str, Any] | None = None
+
+    def add_message(self, m: dict[str, Any], who: str, ts: str) -> None:
+        kind = m.get("type")
+        if kind == "assistant":
+            for c in (m.get("message") or {}).get("content") or []:
+                if c.get("type") == "tool_use":
+                    name = str(c.get("name", "")).replace(TOOL_PREFIX, "")
+                    inp = c.get("input") or {}
+                    ev = {"who": who, "kind": "call", "tool": name, "text": _describe(name, inp),
+                          "result": None, "ok": None, "ts": ts}
+                    self.calls[c["id"]] = ev
+                    self.events.append(ev)
+                    if name in ("Agent", "Task"):
+                        self.agent_of_call[c["id"]] = str(inp.get("subagent_type", "agent")).replace("ueaio:", "")
+                    if name in ("Write", "Edit", "MultiEdit") and who == "orchestrator":
+                        self.task_ids.update(TASK_FILE.findall(str(inp.get("file_path", ""))))
+                elif c.get("type") == "text" and who == "orchestrator" and c.get("text", "").strip():
+                    self.events.append({"who": who, "kind": "say", "tool": "", "text": _short(c["text"], 300),
+                                        "result": None, "ok": None, "ts": ts})
+        elif kind == "user":
+            content = (m.get("message") or {}).get("content")
+            for c in content if isinstance(content, list) else []:
+                if isinstance(c, dict) and c.get("type") == "tool_result" and c.get("tool_use_id") in self.calls:
+                    ev = self.calls[c["tool_use_id"]]
+                    text = _result_text(c.get("content"))
+                    status, summary = None, text
+                    try:
+                        parsed = json.loads(text)
+                        status, summary = parsed.get("status"), parsed.get("summary", text)
+                    except (ValueError, AttributeError):
+                        pass
+                    ev["ok"] = not c.get("is_error") and status in (None, "ok")
+                    ev["result"] = _short(summary, 160)
+        elif kind == "result":
+            self.finished = {"turns": m.get("num_turns"), "cost": m.get("total_cost_usd"),
+                             "minutes": round((m.get("duration_ms") or 0) / 60000, 1)}
+
+
+def _lines(path: Path):
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            yield json.loads(line)
+        except ValueError:
+            continue
+
+
+def load_run(path: Path) -> Run:
+    run = Run()
+    entries: list[tuple[str, int, dict[str, Any], str]] = []
+    for i, m in enumerate(_lines(path)):
+        parent = m.get("parent_tool_use_id")          # stream-json: agent steps are inline
+        who = run.agent_of_call.get(parent, "agent") if parent else "orchestrator"
+        if parent is None and m.get("isSidechain"):
+            continue
+        entries.append((m.get("timestamp", ""), i, m, who))
+        if m.get("type") == "assistant" and not parent:   # learn agent names as we go (stream order)
+            for c in (m.get("message") or {}).get("content") or []:
+                if c.get("type") == "tool_use" and c.get("name") in ("Agent", "Task"):
+                    run.agent_of_call[c["id"]] = str((c.get("input") or {}).get("subagent_type", "agent")).replace("ueaio:", "")
+    agents_dir = path.with_suffix("") / "subagents"   # saved session: one file per agent
+    if agents_dir.is_dir():
+        for f in sorted(agents_dir.glob("agent-*.jsonl")):
+            meta_file = f.with_suffix(".meta.json")
+            who = "agent"
+            if meta_file.is_file():
+                try:
+                    who = str(json.loads(meta_file.read_text(encoding="utf-8")).get("agentType", "agent")).replace("ueaio:", "")
+                except ValueError:
+                    pass
+            for i, m in enumerate(_lines(f)):
+                entries.append((m.get("timestamp", ""), i, m, who))
+    if any(e[0] for e in entries):
+        entries.sort(key=lambda e: (e[0], e[1]))
+    for ts, _, m, who in entries:
+        run.add_message(m, who, ts)
+    return run
+
+
+# -------------------------------------------------------------------------------------------- state
+
+def build_state(project: Path, location: Path, limit: int = 60) -> dict[str, Any]:
+    files = transcript_files(location)
+    newest = files[-1] if files else None
+    run = load_run(newest) if newest else Run()
+    task_ids = set(run.task_ids)
+    if newest:
+        for f in files[:-1]:
+            if newest.stat().st_mtime - f.stat().st_mtime < RECENT_S:
+                task_ids |= load_run(f).task_ids
+    tasks = read_tasks(project)
+    shown = [t for t in tasks if t["id"] in task_ids] or tasks[-6:]
+    lock = None
+    lock_file = project / ".ueaio" / "editor.lock"
+    if lock_file.is_file():
+        try:
+            lock = json.loads(lock_file.read_text(encoding="utf-8"))
+        except ValueError:
+            pass
+    age = round(time.time() - newest.stat().st_mtime) if newest else None
+    return {"project": project.name, "run": newest.name if newest else None, "updated_s_ago": age,
+            "finished": run.finished, "events": run.events[-limit:], "tasks": shown, "lock": lock,
+            "warm_editor": (project / ".ueaio" / "cache" / "editor" / "state.json").is_file()}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--project", help="onboarded Unreal project (default: found from the current folder)")
+    ap.add_argument("--transcripts", help="folder of *.jsonl transcripts, or one file (default: Claude Code's folder for the project)")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--open", action="store_true", help="open the page in the default browser")
+    args = ap.parse_args()
+    project = find_project(Path(args.project) if args.project else Path.cwd())
+    location = Path(args.transcripts) if args.transcripts else default_transcripts(project)
+    page = (HERE / "watch.html").read_text(encoding="utf-8")
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path.startswith("/api/state"):
+                body, ctype = json.dumps(build_state(project, location)).encode("utf-8"), "application/json"
+            else:
+                body, ctype = page.encode("utf-8"), "text/html; charset=utf-8"
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    url = f"http://127.0.0.1:{args.port}"
+    print(f"UEAIO watch for {project} on {url} (transcripts: {location})", flush=True)
+    if args.open:
+        webbrowser.open(url)
+    ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
