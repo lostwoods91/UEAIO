@@ -49,6 +49,8 @@ bool FHealthDamageTest::RunTest(const FString& Parameters)
 
 Use `<TestPrefix>.Smoke.` for tests that are fast and should run on every task.
 
+**Unity builds merge .cpp files.** UBT compiles several source files of a module as one translation unit, and the grouping changes when files are added. Helpers in test files must not clash across files: put them in a namespace unique to the file, and never write a file-scope `using namespace` for it (scope the `using` inside each `RunTest` body, or qualify the calls). Otherwise adding an unrelated file can break the build with ambiguous-name errors (C2668/C2872) in old tests.
+
 ## Functional tests (game context, packaged builds)
 
 Gameplay that needs a running game (a pawn, movement, abilities, a map) is tested with **functional tests**: automation tests flagged for game context, named under `tests.functionalFilter` (default `<Project>.Functional.`). The same test runs in the editor (`run_tests`, as a play session) and in the packaged game (`run_packaged_tests`).
