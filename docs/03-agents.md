@@ -86,6 +86,8 @@ KNOWN ISSUES:  what still doesn't work
 NEXT STEPS:    follow-up work, if any
 ```
 
+If the report already exists (a re-run, a fix iteration or a second dispatch of the same task), rewrite it as a whole: the first `STATUS:` line must show the current result, and earlier results go under KNOWN ISSUES as history. Never leave an old `STATUS:` at the top and append the new one below it; the watch page and the orchestrator read the first one.
+
 The orchestrator reads the report before dispatching dependent tasks. A report without a VALIDATION section is rejected by a hook (see [06](06-enforcement.md)).
 
 ## Agent file contents

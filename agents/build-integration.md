@@ -35,3 +35,5 @@ VALIDATION:    <each build call and its result>
 KNOWN ISSUES:  <errors grouped by owning task/agent with file:line, or none>
 NEXT STEPS:    <who must fix what, or none>
 ```
+
+If the report already exists (a re-run, a fix iteration or a second dispatch of the same task), rewrite it as a whole: the first `STATUS:` line must show the current result, and earlier results go under KNOWN ISSUES as history. Never leave an old `STATUS:` at the top and append the new one below it; the watch page and the orchestrator read the first one.

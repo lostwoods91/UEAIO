@@ -43,3 +43,5 @@ VALIDATION:    <each ueaio-tools call and its result, e.g. run_python_in_editor 
 KNOWN ISSUES:  <or none>
 NEXT STEPS:    <follow-up for other agents (C++ classes needed, screenshots for QA), or none>
 ```
+
+If the report already exists (a re-run, a fix iteration or a second dispatch of the same task), rewrite it as a whole: the first `STATUS:` line must show the current result, and earlier results go under KNOWN ISSUES as history. Never leave an old `STATUS:` at the top and append the new one below it; the watch page and the orchestrator read the first one.

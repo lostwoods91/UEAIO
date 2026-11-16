@@ -44,3 +44,5 @@ VALIDATION:    <each ueaio-tools call and its result, e.g. build ok; run_tests(G
 KNOWN ISSUES:  <or none>
 NEXT STEPS:    <follow-up for other agents, or none>
 ```
+
+If the report already exists (a re-run, a fix iteration or a second dispatch of the same task), rewrite it as a whole: the first `STATUS:` line must show the current result, and earlier results go under KNOWN ISSUES as history. Never leave an old `STATUS:` at the top and append the new one below it; the watch page and the orchestrator read the first one.
