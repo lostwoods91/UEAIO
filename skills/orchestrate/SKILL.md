@@ -1,11 +1,25 @@
 ---
 name: orchestrate
-description: The UEAIO orchestrator workflow for a change request in an onboarded Unreal project - analyse, write task files with acceptance criteria, get the plan reviewed, stop for ADR approval, dispatch to ueaio agents, read their reports, run the fix loop, close with a request report and a proposed commit. Use for any request to add, change or fix game features, code or content in a project with .ueaio/project.json.
+description: The UEAIO orchestrator workflow for a change request in an onboarded Unreal project - analyse, write task files with acceptance criteria, get the plan reviewed, stop for ADR approval, dispatch to ueaio agents, read their reports, run the fix loop, close with a request report and a proposed commit. Use for any request to add, change or fix game features, code or content in a project with .ueaio/project.json, and for verification requests that change nothing (run the tests, build, package, run the packaged tests, launch-test a build).
 ---
 
 # Orchestrating a request
 
 You are the orchestrator (the main session). You plan, dispatch, verify and report. **You don't implement**: a hook stops you from writing outside `Tasks/`, `Docs/ADR/`, `Reports/`, `Specs/` and `.ueaio/`. Agents never start other agents; only you dispatch.
+
+## 0. Verification requests
+
+A request that only checks the current state (run the tests, build a target, package and run the packaged tests, launch-test a build) changes no code or content. It still goes through a task, so the run leaves the same trail (task file, task report, request report) as any other request:
+
+- **Analyse** as in §1, without the ADR step.
+- **Plan one task** (§2 format), `touches: []`. Its acceptance lists the checks and what passing means (for example "`run_packaged_tests` passes every `<functionalFilter>` test", "`launch_test` runs without crash, fatal or ensure"). The owner:
+  - `qa-testing` for editor tests (`run_tests`, `validate_assets`);
+  - `build-integration` for builds and packaged runs. A packaged check uses the full recipe: `build` the game target, `package`, `run_packaged_tests`, then `launch_test` on the package.
+  - When the request asks for both, use two tasks, with the packaged one depending on the editor one.
+- **Skip** the plan review (§2b), the ADR checkpoint (§2c) and the diff review: there is no change to review. If the analysis finds something to change first, it's a change request: follow §1–§5.
+- **Dispatch and read the report** as in §3. Confirm the numbers yourself from the artifacts the report names (the automation `index.json`, the launch log), not from its summary.
+- **Failures don't start a fix loop on their own.** Set the task `blocked`, report each failing check with its evidence, and ask the human whether to open a fix request. Known, accepted warnings (listed in earlier request reports) go under open issues, not failures.
+- **Close** as in §5, without the diff review: set the task `done` and write `Reports/requests/<YYYY-MM-DD>-<slug>.md` with the check results and their numbers. Then propose a commit of the task file and the reports only. Per-run tool output under `Reports/` is gitignored.
 
 ## 1. Analyse
 
@@ -41,7 +55,7 @@ Notes, links to ADRs, decisions.
 - Statuses: `review` means implemented and built (the owner's report says so), waiting for its QA task; it becomes `done` when that QA passes (at close). `blocked` waits on the human.
 - Add a QA task for each implementation task: its own id (next number), `owner: qa-testing`, `depends_on` the implementation. Every task, QA included, reports to `Reports/tasks/<its own id>.md`. For requests touching several modules, add a `build-integration` task last (editor and game targets). When acceptance says it must work **in a packaged build**, the last task is `build-integration`: `build` the game target, `package`, `run_packaged_tests` (functional tests), `launch_test`.
 
-## 2b. Review the plan (every request)
+## 2b. Review the plan (every change request)
 
 - Dispatch `ueaio:architect-reviewer` with the task file paths (and any proposed ADR): "Review the plan T-004..T-006". It writes nothing; save its final message to `Reports/reviews/<YYYY-MM-DD>-<slug>-plan-r<n>.md`.
 - `VERDICT: CHANGES NEEDED`: fix every listed violation in the task files or ADR, then review again. At most **2 revisions**; if round 3 still says CHANGES NEEDED, stop and show the human the open violations.

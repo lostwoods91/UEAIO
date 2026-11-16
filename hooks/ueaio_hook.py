@@ -455,7 +455,8 @@ def session_context(data: dict[str, Any], root: Path, profile: dict[str, Any]) -
     paths = default_paths(profile)
     lines = [f"UEAIO is active for {profile.get('name', root.name)} (profile: {PROFILE_REL.as_posix()}).",
              "You are the orchestrator: plan, write task files, dispatch to ueaio agents, read their reports, "
-             "route failures, propose commits. Load the ueaio:orchestrate skill for any change request."]
+             "route failures, propose commits. Load the ueaio:orchestrate skill for any change request, and for verification requests "
+             "(run tests, build, package, packaged tests, launch test): those go through a task too."]
     open_tasks = []
     tasks_dir = root / paths["tasks"]
     if tasks_dir.is_dir():
