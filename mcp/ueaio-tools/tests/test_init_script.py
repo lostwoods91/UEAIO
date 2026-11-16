@@ -127,7 +127,7 @@ def test_refresh_templates_replaces_only_templates(tmp_path, capsys):
     r = run(capsys, "refresh-templates", str(root))
     assert [Path(p).name for p in r["updated"]] == ["adr.md"]
     assert [Path(p).name for p in r["created"]] == ["report.md"]
-    assert [Path(p).name for p in r["unchanged"]] == ["task.md"]
+    assert [Path(p).name for p in r["unchanged"]] == ["task.md", ".gitignore"]
     assert "## Rules" in (root / ".ueaio/templates/adr.md").read_text(encoding="utf-8")
     assert "adrs: []" in (root / ".ueaio/templates/task.md").read_text(encoding="utf-8")
     assert (root / ".ueaio/project.json").read_text(encoding="utf-8") == profile_before
@@ -145,3 +145,51 @@ def test_add_validators_extra_uses_profile_test_prefix(tmp_path, capsys):
     assert "class GAMEEDITOR_API UGameEditorMapValidator : public UEditorValidatorBase" in h
     test = (root / "Source/GameEditor/Private/Tests/GameEditorValidatorsTest.cpp").read_text(encoding="utf-8")
     assert '"MyGame.Editor.Validators.Map"' in test and "{{" not in test
+
+
+def test_gitignore_block_is_added_once_and_replaced(tmp_path, capsys):
+    root = fake_project(tmp_path)
+    (root / ".gitignore").write_text("Binaries/\nSaved/", encoding="utf-8")
+    r = run(capsys, "scaffold", str(root), "--engine-root", "C:/UE")
+    assert any(p.endswith(".gitignore") for p in r["updated"])
+    text = (root / ".gitignore").read_text(encoding="utf-8")
+    assert text.startswith("Binaries/\nSaved/\n\n# >>> UEAIO")
+    assert "Reports/*/20??-??-??T*/" in text
+
+    # A stale block is replaced in place; lines around it are kept.
+    stale = text.replace("Reports/*/20??-??-??T*/\n", "") + "MyStuff/\n"
+    (root / ".gitignore").write_text(stale, encoding="utf-8")
+    run(capsys, "refresh-templates", str(root))
+    text = (root / ".gitignore").read_text(encoding="utf-8")
+    assert text.count("# >>> UEAIO") == 1 and text.count("Reports/*/20??-??-??T*/") == 1
+    assert text.startswith("Binaries/\nSaved/\n") and text.endswith("# <<< UEAIO\nMyStuff/\n")
+    assert ".gitignore" in " ".join(run(capsys, "refresh-templates", str(root))["unchanged"])
+
+
+def test_gitignore_block_ignores_run_folders_not_records(tmp_path):
+    import shutil
+    import subprocess
+
+    import pytest
+    if not shutil.which("git"):
+        pytest.skip("git not installed")
+    root = tmp_path / "p"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    (root / ".gitignore").write_text(ueaio_init.gitignore_block(), encoding="utf-8")
+    paths = {
+        "Reports/qa/2026-11-14T163011/index.json": True,
+        "Reports/python/2026-11-12T092057-2/result.json": True,
+        "Reports/screenshots/2026-11-12T005431/shot.png": True,
+        "Reports/build/2026-11-14T162732/build.log": True,
+        "Reports/tasks/T-026.md": False,
+        "Reports/requests/2026-11-14-death-respawn.md": False,
+        "Reports/reviews/2026-11-14-death-respawn-plan-r1.md": False,
+        "Reports/screenshots/run1/shot.png": False,
+    }
+    for rel in paths:
+        f = root / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("x", encoding="utf-8")
+    out = subprocess.run(["git", "-C", str(root), "check-ignore", *paths], capture_output=True, text=True).stdout
+    assert set(out.split()) == {p for p, want in paths.items() if want}

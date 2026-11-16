@@ -11,7 +11,8 @@ Commands (all print JSON to stdout):
   refresh-templates <project_dir>
 
 Nothing is ever overwritten (existing files are reported as "skipped"), except by refresh-templates,
-which replaces the plugin-owned copies in .ueaio/templates/.
+which replaces the plugin-owned copies in .ueaio/templates/. scaffold and refresh-templates also keep
+a marked UEAIO block in .gitignore (only the lines between the markers are replaced).
 """
 
 from __future__ import annotations
@@ -41,6 +42,42 @@ EDITOR_EXTRAS = {
 STATE_DIRS = ["Tasks", "Reports/tasks", "Docs/ADR", "Specs", "Catalog", "Scripts/Python"]
 # Plugin-owned templates copied into the project (.ueaio/templates/); refresh-templates updates them.
 PROJECT_TEMPLATES = ["task.md", "report.md", "adr.md"]
+GITIGNORE_BEGIN = "# >>> UEAIO (managed by ueaio:init; edits between these markers are replaced)"
+GITIGNORE_END = "# <<< UEAIO"
+
+
+def gitignore_block(reports: str = "Reports") -> str:
+    """Local editor state, and the timestamped run folders the tools write under Reports/<kind>/.
+    Tasks, task/request reports, reviews and ADRs stay tracked: they are the request history."""
+    lines = [
+        GITIGNORE_BEGIN,
+        ".ueaio/editor.lock",
+        ".ueaio/cache/",
+        f"{reports}/logs/",
+        f"{reports}/**/*.log",
+        f"{reports}/*/20??-??-??T*/",
+        GITIGNORE_END,
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def update_gitignore(project_dir: Path, reports: str, report: dict) -> None:
+    path = project_dir / ".gitignore"
+    block = gitignore_block(reports)
+    old = path.read_text(encoding="utf-8") if path.is_file() else None
+    text = old or ""
+    if GITIGNORE_BEGIN in text and GITIGNORE_END in text:
+        head, rest = text.split(GITIGNORE_BEGIN, 1)
+        tail = rest.split(GITIGNORE_END, 1)[1].lstrip("\r\n")
+        new = head + block + tail
+    else:
+        sep = "" if not text else ("\n" if text.endswith("\n") else "\n\n")
+        new = text + sep + block
+    if new == old:
+        report.setdefault("unchanged", []).append(path.as_posix())
+        return
+    path.write_text(new, encoding="utf-8", newline="\n")
+    report.setdefault("updated" if old is not None else "created", []).append(path.as_posix())
 
 
 # ---------------------------------------------------------------- helpers
@@ -225,6 +262,8 @@ def cmd_scaffold(args: argparse.Namespace) -> dict:
     write_new(project_dir / "Docs/ADR/ADR-0001-adopt-ueaio.md", adr, report)
     for tmpl in PROJECT_TEMPLATES:
         write_new(project_dir / ".ueaio/templates" / tmpl, (TEMPLATES / tmpl).read_text(encoding="utf-8"), report)
+    reports = read_json(project_dir / ".ueaio/project.json").get("paths", {}).get("reports", "Reports")
+    update_gitignore(project_dir, reports, report)
     return report
 
 
@@ -244,6 +283,8 @@ def cmd_refresh_templates(args: argparse.Namespace) -> dict:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(new, encoding="utf-8")
         report.setdefault("updated" if old is not None else "created", []).append(dest.as_posix())
+    reports = read_json(project_dir / ".ueaio/project.json").get("paths", {}).get("reports", "Reports")
+    update_gitignore(project_dir, reports, report)
     return report
 
 

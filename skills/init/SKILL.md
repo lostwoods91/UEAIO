@@ -39,4 +39,4 @@ The script never overwrites files. Re-running init on an onboarded project is sa
 ## Notes
 
 - Write scopes in the generated profile cover the runtime modules and the editor module. Review them with the user if the project has an unusual layout.
-- `.ueaio/editor.lock`, `.ueaio/cache/` and `Reports/**/*.log` should be git-ignored in the target project; suggest adding them if the project's `.gitignore` doesn't cover them.
+- `scaffold` (and `refresh-templates`) keep a marked UEAIO block in the project's `.gitignore`: the editor lock, the cache, logs, and the tools' timestamped run folders `Reports/<kind>/<timestamp>/`. Task, request and review reports stay tracked. Mention it in the summary; lines outside the markers are never touched.

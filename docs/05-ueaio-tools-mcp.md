@@ -6,7 +6,7 @@
 
 - **Access control**: each agent's `tools` list names the ueaio-tools commands it may call. A QA agent can run tests but not package; a gameplay agent can build but not touch content.
 - **Structured results**: errors come back as `{file, line, code, message}` instead of megabytes of log.
-- **Context hygiene**: full logs are saved to `Reports/logs/` and only excerpts enter the agent's context.
+- **Context hygiene**: each call saves its full logs and payloads to a timestamped folder `Reports/<kind>/<timestamp>/` (git-ignored by the block `ueaio:init` writes) and only excerpts enter the agent's context. Task, request and review reports stay tracked.
 - **Statefulness**: the server owns the warm editor process and the editor lock.
 - **Portability**: engine paths, targets and filters come from the profile; agents never build command lines.
 
