@@ -98,3 +98,27 @@ def test_config_dir_and_user_paths(tmp_path, monkeypatch):
     assert watch.default_transcripts(project) == tmp_path / ".claude" / "projects" / watch.project_slug(project)
     monkeypatch.chdir(tmp_path)
     assert watch.user_path("../x") == (tmp_path.parent / "x").resolve()
+
+
+def test_tasks_of_the_current_request_only(tmp_path):
+    import os
+    root = project(tmp_path)
+    for i in range(1, 6):
+        (root / "Tasks" / f"T-00{i}-x.md").write_text(f"---\nid: T-00{i}\ntitle: t{i}\nstatus: todo\n---\n",
+                                                     encoding="utf-8")
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    task = lambda n: str(root / "Tasks" / f"T-00{n}-x.md")
+    runs = {
+        "r1": [assistant("a", "Write", {"file_path": task(1)}), assistant("b", "Write", {"file_path": task(2)})],
+        "r2": [assistant("c", "Write", {"file_path": task(3)}), assistant("d", "Write", {"file_path": task(4)})],
+        "r3": [assistant("e", "Edit", {"file_path": task(4)}),
+               assistant("f", "Agent", {"subagent_type": "ueaio:qa-testing", "prompt": "Task T-005: QA"})],
+    }
+    for i, (name, msgs) in enumerate(runs.items()):
+        write_jsonl(sessions / f"{name}.jsonl", msgs)
+        os.utime(sessions / f"{name}.jsonl", (1000 + i, 1000 + i))
+    # r3 only continues the request planned in r2; r1 is the previous request.
+    assert [t["id"] for t in watch.build_state(root, sessions)["tasks"]] == ["T-003", "T-004", "T-005"]
+    os.utime(sessions / "r3.jsonl", (900, 900))  # now r2 is the newest run and it planned its request
+    assert [t["id"] for t in watch.build_state(root, sessions)["tasks"]] == ["T-003", "T-004"]

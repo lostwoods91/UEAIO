@@ -34,7 +34,8 @@ HERE = Path(__file__).resolve().parent
 FRONTMATTER = re.compile(r"^---\s*\n(.*?)\n---", re.DOTALL)
 TOOL_PREFIX = "mcp__plugin_ueaio_ueaio-tools__"
 TASK_FILE = re.compile(r"Tasks[\\/]+(T-\d{3})")
-RECENT_S = 6 * 3600          # transcripts this close to the newest one belong to the same request
+MAX_BACK = 10                # transcripts to walk back looking for the run that planned the request
+TASK_ID = re.compile(r"\bT-\d{3,}\b")
 
 
 # ---------------------------------------------------------------------------------------- locations
@@ -127,6 +128,7 @@ class Run:
         self.calls: dict[str, dict[str, Any]] = {}
         self.agent_of_call: dict[str, str] = {}
         self.task_ids: set[str] = set()
+        self.planned = False     # the orchestrator created task files: this run started a request
         self.finished: dict[str, Any] | None = None
 
     def add_message(self, m: dict[str, Any], who: str, ts: str) -> None:
@@ -142,8 +144,12 @@ class Run:
                     self.events.append(ev)
                     if name in ("Agent", "Task"):
                         self.agent_of_call[c["id"]] = str(inp.get("subagent_type", "agent")).replace("ueaio:", "")
+                        if who == "orchestrator":
+                            self.task_ids.update(TASK_ID.findall(str(inp.get("prompt", ""))[:200]))
                     if name in ("Write", "Edit", "MultiEdit") and who == "orchestrator":
-                        self.task_ids.update(TASK_FILE.findall(str(inp.get("file_path", ""))))
+                        found = TASK_FILE.findall(str(inp.get("file_path", "")))
+                        self.task_ids.update(found)
+                        self.planned |= bool(found) and name == "Write"
                 elif c.get("type") == "text" and who == "orchestrator" and c.get("text", "").strip():
                     self.events.append({"who": who, "kind": "say", "tool": "", "text": _short(c["text"], 300),
                                         "result": None, "ok": None, "ts": ts})
@@ -212,11 +218,16 @@ def build_state(project: Path, location: Path, limit: int = 60) -> dict[str, Any
     files = transcript_files(location)
     newest = files[-1] if files else None
     run = load_run(newest) if newest else Run()
+    # The current request: the newest run, plus earlier runs back to the one that wrote its task files
+    # (a recovery run that resumes or continues a request only edits and dispatches existing tasks).
     task_ids = set(run.task_ids)
-    if newest:
-        for f in files[:-1]:
-            if newest.stat().st_mtime - f.stat().st_mtime < RECENT_S:
-                task_ids |= load_run(f).task_ids
+    planned = run.planned
+    for f in reversed(files[:-1][-MAX_BACK:]):
+        if planned:
+            break
+        older = load_run(f)
+        task_ids |= older.task_ids
+        planned = older.planned
     tasks = read_tasks(project)
     shown = [t for t in tasks if t["id"] in task_ids] or tasks[-6:]
     lock = None
