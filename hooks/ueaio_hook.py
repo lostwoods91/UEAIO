@@ -8,6 +8,7 @@ Hooks:
   enforce-write-scope   PreToolUse  Write/Edit/MultiEdit/NotebookEdit
   restrict-engine-calls PreToolUse  Bash/PowerShell
   restrict-packaging    PreToolUse  ueaio-tools package / launch_test / run_packaged_tests
+  guard-editor-python   PreToolUse  ueaio-tools run_python_in_editor (no direct file writes or processes)
   protect-profile       PreToolUse  Write/Edit/MultiEdit on .ueaio/project.json (writeScopes, humanCheckpoints)
   require-adr-approval  PreToolUse  Agent/Task (main session dispatching an implementation agent)
   require-report        SubagentStop (reports; the architect-reviewer's VERDICT line; frees the editor lock)
@@ -20,6 +21,7 @@ the main session (the orchestrator) don't.
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -201,6 +203,79 @@ def restrict_engine_calls(data: dict[str, Any], root: Path, profile: dict[str, A
     if m:
         deny(f"UEAIO: don't call {m.group(0)} directly. Use the ueaio-tools MCP server: build, run_tests, "
              "run_python_in_editor, python_api_stub, log_excerpt.")
+
+
+# Editor Python is for Unreal APIs. Files go through Write/Edit, where enforce-write-scope applies;
+# a script that writes or deletes files itself, or starts processes, would get around it.
+PY_WRITE_FUNCS = {"os.remove", "os.unlink", "os.rename", "os.replace", "os.rmdir", "os.removedirs",
+                  "os.truncate", "os.open", "os.system", "os.popen", "os.startfile", "os.execv", "os.spawnv",
+                  "exec", "eval", "compile", "__import__"}
+PY_WRITE_METHODS = {"write_text", "write_bytes", "unlink", "rmdir", "touch", "symlink_to", "hardlink_to"}
+PY_BLOCKED_MODULES = {"subprocess", "shutil", "ctypes", "importlib", "multiprocessing", "pty"}
+OPEN_FUNCS = {"open", "io.open", "codecs.open", "os.fdopen"}
+
+
+def _dotted(node: ast.AST) -> str:
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if isinstance(node, ast.Name):
+        parts.append(node.id)
+    return ".".join(reversed(parts))
+
+
+def _open_mode(call: ast.Call) -> str | None:
+    mode = call.args[1] if len(call.args) > 1 else next((k.value for k in call.keywords if k.arg == "mode"), None)
+    if mode is None:
+        return "r"
+    return mode.value if isinstance(mode, ast.Constant) and isinstance(mode.value, str) else None
+
+
+def python_file_writes(code: str) -> list[str]:
+    """What in this editor script writes files or starts processes (empty list = nothing found)."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return []  # the editor reports the syntax error itself
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""]
+            found += [f"import {n}" for n in names if n.split(".")[0] in PY_BLOCKED_MODULES]
+        elif isinstance(node, ast.Call):
+            name = _dotted(node.func)
+            if name in OPEN_FUNCS or name.endswith(".open") and name.split(".")[0] in {"io", "codecs"}:
+                mode = _open_mode(node)
+                if mode is None or any(c in mode for c in "wax+"):
+                    found.append(f"{name}(..., {mode!r})" if mode else f"{name}() with a computed mode")
+            elif name in PY_WRITE_FUNCS:
+                found.append(f"{name}()")
+            elif isinstance(node.func, ast.Attribute) and node.func.attr in PY_WRITE_METHODS:
+                found.append(f".{node.func.attr}()")
+    return sorted(set(found))
+
+
+def guard_editor_python(data: dict[str, Any], root: Path, profile: dict[str, Any]) -> None:
+    if not str(data.get("tool_name") or "").endswith("run_python_in_editor"):
+        return
+    ti = data.get("tool_input") or {}
+    code = ti.get("code")
+    if not isinstance(code, str) or not code.strip():
+        script = ti.get("script_path")
+        if not isinstance(script, str) or not script:
+            return
+        path = Path(script) if Path(script).is_absolute() else root / script
+        try:
+            code = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return  # the tool reports the missing script
+    found = python_file_writes(code)
+    if found:
+        deny("UEAIO: editor Python may only change content through Unreal APIs; it may not write or delete "
+             f"files or start processes ({', '.join(found)}). Use Write/Edit for text files (your write scope "
+             "applies), print() results instead of writing them, and the ueaio-tools for builds and tests. "
+             "Reading files is fine.")
 
 
 TASK_ID = re.compile(r"\bT-\d{3,}\b")
@@ -406,6 +481,7 @@ HOOKS = {
     "enforce-write-scope": enforce_write_scope,
     "restrict-engine-calls": restrict_engine_calls,
     "restrict-packaging": restrict_packaging,
+    "guard-editor-python": guard_editor_python,
     "protect-profile": protect_profile,
     "require-adr-approval": require_adr_approval,
     "require-report": require_report,

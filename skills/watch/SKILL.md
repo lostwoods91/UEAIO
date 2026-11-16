@@ -11,7 +11,7 @@ description: Open a live local page that follows an orchestrated UEAIO request -
 - **Editor**: warm editor running or not, editor lock holder.
 - **Latest steps**, newest first: each tool call of the orchestrator and its agents, with ✓/✗ and the result summary.
 
-It reads the project's `Tasks/`, `Reports/tasks/`, `.ueaio/` and the newest Claude Code transcript for the project (`<CLAUDE_CONFIG_DIR or ~/.claude>/projects/<project path with non-alphanumerics as '-'>/`, including each agent's `subagents/` file). `--transcripts` points it at another folder or file, such as a `claude -p --output-format stream-json` capture.
+It reads the project's `Tasks/`, `Reports/tasks/`, `.ueaio/` and the newest Claude Code transcript for the project (`<CLAUDE_CONFIG_DIR or ~/.claude>/projects/<project path with non-alphanumerics as '-'>/`, including each agent's `subagents/` file). `--config-dir` uses another Claude config folder (for sessions run with a different `CLAUDE_CONFIG_DIR`); `--transcripts` points it at another folder or file, such as a `claude -p --output-format stream-json` capture. Paths may be relative to the current folder or start with `~`.
 
 ## Starting it
 

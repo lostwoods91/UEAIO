@@ -86,3 +86,15 @@ def test_saved_session_with_subagent_files(tmp_path):
     assert order == [("orchestrator", "Edit"), ("orchestrator", "Agent"), ("qa-testing", "run_tests")]
     assert st["events"][2]["ok"] is True and st["finished"] is None
     assert [t["id"] for t in st["tasks"]] == ["T-001"]
+
+
+def test_config_dir_and_user_paths(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    project = Path("D:/Dev/UEAIOPilot")
+    got = watch.default_transcripts(project, "~/.claude-test")
+    assert got == tmp_path / ".claude-test" / "projects" / watch.project_slug(project)
+    assert watch.default_transcripts(project) == tmp_path / ".claude" / "projects" / watch.project_slug(project)
+    monkeypatch.chdir(tmp_path)
+    assert watch.user_path("../x") == (tmp_path.parent / "x").resolve()

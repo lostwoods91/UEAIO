@@ -27,6 +27,7 @@
 | `launch_test(seconds?, build_path?)` | start the packaged exe with `-unattended -nullrhi -log`, wait `tests.launchTestSeconds`, scan the log | pass/fail (a map loaded, no Fatal/assert/ensure/crash), log tail |
 | `editor_status()` / `editor_restart()` / `release_editor_lock(task_id)` | — | warm editor state and lock holder; restart stops the editor and clears the lock |
 | `log_excerpt(log_path, pattern?)` | — | filtered lines from a saved log |
+| `git_diff(slug, base?, paths?, include_reports?)` | `git diff <base>` plus `/dev/null` diffs for new files; the index isn't touched; the reports folder is left out by default | `Reports/reviews/<date>-<slug>.diff` for the diff review, changed files with status and line counts |
 
 Later: `blender_run(script)` for DCC automation, `gauntlet(test)` for richer launch tests.
 

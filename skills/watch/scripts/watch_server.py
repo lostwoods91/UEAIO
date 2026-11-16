@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """UEAIO run watcher: a small local page that follows an orchestrated request live.
 
-    python watch_server.py [--project <dir>] [--transcripts <dir or .jsonl>] [--port 8765] [--open]
+    python watch_server.py [--project <dir>] [--config-dir <dir> | --transcripts <dir or .jsonl>]
+                           [--port 8765] [--open]
+
+Paths may be relative (to the current folder) or start with ~, so a shared launch.json needs no
+machine-specific paths.
 
 Shows the request's tasks (Tasks/*.md status and their Reports/tasks/<id>.md STATUS), the warm editor
 and editor lock, and the latest steps of the orchestrator and its agents with each tool result.
 
 Transcripts, newest file in --transcripts:
-- a Claude Code session (default: <CLAUDE_CONFIG_DIR or ~/.claude>/projects/<project slug>/): the
+- a Claude Code session (default: <--config-dir, CLAUDE_CONFIG_DIR or ~/.claude>/projects/<project slug>/): the
   orchestrator's <session>.jsonl plus each agent's <session>/subagents/agent-*.jsonl (+ .meta.json);
 - or a `claude -p --output-format stream-json` capture, where agent steps carry parent_tool_use_id.
 
@@ -47,9 +51,14 @@ def project_slug(project: Path) -> str:
     return re.sub(r"[^A-Za-z0-9]", "-", str(project.resolve()))
 
 
-def default_transcripts(project: Path) -> Path:
-    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+def default_transcripts(project: Path, config_dir: str | None = None) -> Path:
+    config = Path(config_dir or os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
     return config / "projects" / project_slug(project)
+
+
+def user_path(value: str) -> Path:
+    """A command-line path: ~ expanded, relative paths taken from the current folder."""
+    return Path(value).expanduser().resolve()
 
 
 def transcript_files(location: Path) -> list[Path]:
@@ -226,12 +235,14 @@ def build_state(project: Path, location: Path, limit: int = 60) -> dict[str, Any
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--project", help="onboarded Unreal project (default: found from the current folder)")
-    ap.add_argument("--transcripts", help="folder of *.jsonl transcripts, or one file (default: Claude Code's folder for the project)")
+    ap.add_argument("--config-dir", help="Claude config folder whose projects/<project slug>/ holds the transcripts "
+                    "(default: CLAUDE_CONFIG_DIR or ~/.claude)")
+    ap.add_argument("--transcripts", help="folder of *.jsonl transcripts, or one file (overrides --config-dir)")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--open", action="store_true", help="open the page in the default browser")
     args = ap.parse_args()
-    project = find_project(Path(args.project) if args.project else Path.cwd())
-    location = Path(args.transcripts) if args.transcripts else default_transcripts(project)
+    project = find_project(user_path(args.project) if args.project else Path.cwd())
+    location = user_path(args.transcripts) if args.transcripts else default_transcripts(project, args.config_dir)
     page = (HERE / "watch.html").read_text(encoding="utf-8")
 
     class Handler(BaseHTTPRequestHandler):

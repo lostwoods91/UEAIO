@@ -331,3 +331,41 @@ def test_packaging_callers(project):
     assert mcp_call(project, "run_packaged_tests", "ueaio:qa-testing") is None
     assert denied(mcp_call(project, "run_packaged_tests", "ueaio:editor-automation"))
     assert mcp_call(project, "build", "ueaio:gameplay-cpp") is None               # not a packaging tool
+
+
+# ---------------------------------------------------------------- guard-editor-python
+
+def editor_python(project, code=None, script_path=None, agent="ueaio:qa-testing"):
+    ti = {"code": code} if code is not None else {"script_path": script_path}
+    return run_hook("guard-editor-python", {"hook_event_name": "PreToolUse", "cwd": str(project),
+                                            "tool_name": "mcp__plugin_ueaio_ueaio-tools__run_python_in_editor",
+                                            "tool_input": ti, "agent_type": agent})
+
+
+@pytest.mark.parametrize("code,blocked", [
+    ("import unreal\nunreal.EditorAssetLibrary.save_asset('/Game/A')", False),
+    ("data = open('Specs/levels/a.json', encoding='utf-8').read()", False),
+    ("with open(p, 'rb') as f: f.read()", False),
+    ("print(unreal.EditorAssetLibrary.rename_asset('/Game/A', '/Game/B'))", False),
+    ("open('Source/Game/A.cpp', 'wb').write(b'x')", True),
+    ("open(p, mode='a')", True),
+    ("open(p, m)", True),
+    ("from pathlib import Path\nPath('Config/DefaultGame.ini').write_text('x')", True),
+    ("import os\nos.remove('Source/Game/A.cpp')", True),
+    ("import subprocess\nsubprocess.run(['git', 'reset'])", True),
+    ("import shutil\nshutil.copy('a', 'b')", True),
+    ("exec(open('x.py').read())", True),
+])
+def test_guard_editor_python(project, code, blocked):
+    assert denied(editor_python(project, code)) == blocked
+
+
+def test_guard_editor_python_reads_script_files(project):
+    scripts = project / "Scripts" / "Python"
+    scripts.mkdir(parents=True)
+    (scripts / "ok.py").write_text("import unreal\nprint(1)\n", encoding="utf-8")
+    (scripts / "bad.py").write_text("open('Source/Game/A.cpp', 'w').write('x')\n", encoding="utf-8")
+    assert not denied(editor_python(project, script_path="Scripts/Python/ok.py"))
+    result = editor_python(project, script_path="Scripts/Python/bad.py")
+    assert denied(result) and "open(..., 'w')" in result["hookSpecificOutput"]["permissionDecisionReason"]
+    assert not denied(editor_python(project, script_path="Scripts/Python/missing.py"))

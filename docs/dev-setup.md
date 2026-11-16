@@ -39,6 +39,8 @@ claude --plugin-dir D:/Dev/UEAIO
 
 Then run `/ueaio:init` once. After that, ask for builds and tests in plain language; the session uses the `ueaio-tools` MCP tools (`profile_info`, `build`, `run_tests`, `run_python_in_editor`, `log_excerpt`).
 
+**Watching headless pilot runs:** this repository's `.claude/launch.json` has a `ueaio-watch` preview for the Claude desktop app. It assumes the pilot is cloned next to UEAIO (`../UEAIOPilot`) and that headless runs use `CLAUDE_CONFIG_DIR=~/.claude-ueaio-test`; change those two arguments if your setup differs.
+
 ## Tests
 
 ```bash

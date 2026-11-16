@@ -23,6 +23,12 @@
         ]
       },
       {
+        "matcher": "mcp__plugin_ueaio_ueaio-tools__run_python_in_editor",
+        "hooks": [
+          { "type": "command", "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/ueaio_hook.py\" guard-editor-python" }
+        ]
+      },
+      {
         "matcher": "Agent|Task",
         "hooks": [
           { "type": "command", "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/ueaio_hook.py\" require-adr-approval" }

@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ueaio-watch",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-X", "utf8",
+        "skills/watch/scripts/watch_server.py",
+        "--project", "../UEAIOPilot",
+        "--config-dir", "~/.claude-ueaio-test",
+        "--port", "8765"
+      ],
+      "port": 8765
+    }
+  ]
+}

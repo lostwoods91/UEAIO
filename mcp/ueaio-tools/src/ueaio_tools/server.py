@@ -12,6 +12,7 @@ from .engine import EngineError
 from .profile import Profile, ProfileError, load
 from .tools import checkout as _checkout
 from .tools import content as _content
+from .tools import diff as _diff
 from .tools import package as _package
 from .tools import project as _project
 from .tools.build import build as _build
@@ -217,6 +218,16 @@ async def python_api_stub(regenerate: bool = False) -> dict[str, Any]:
 async def log_excerpt(log_path: str, pattern: str | None = None, max_lines: int = 200) -> dict[str, Any]:
     """Return lines from a saved log under the project: lines matching the regex pattern, or the tail."""
     return await _with_profile(_log_excerpt, log_path, pattern, max_lines)
+
+
+@server.tool()
+async def git_diff(slug: str, base: str = "HEAD", paths: list[str] | None = None,
+                   include_reports: bool = False) -> dict[str, Any]:
+    """Write the uncommitted changes (tracked and new files, against base) as one unified diff to
+    Reports/reviews/<date>-<slug>.diff for the diff review, and list the changed files with line counts.
+    paths limits it to pathspecs; the reports folder is left out unless include_reports. Read-only on git.
+    """
+    return await _with_profile(_diff.git_diff, slug, base, paths, include_reports)
 
 
 def main() -> None:

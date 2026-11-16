@@ -24,6 +24,7 @@ All scripts run through `ueaio-tools.run_python_in_editor`. Never edit `.uasset`
 - **Pick the mode.** `mode="commandlet"` (default, fastest) handles assets, levels, World Partition and graph editing. Use `mode="editor"` for scripts that need full editor start-up, and add `rendering=true` for anything that renders (captures). C++ changes need `build` first.
 - **Write create-or-update scripts.** Load the asset if it exists and reset what the script owns. Deleting and recreating an asset in the same run fails: the deleted object stays in memory and an unattended editor won't overwrite it.
 - **Save explicitly** (`EditorAssetLibrary.save_asset(path, only_if_is_dirty=False)` or `LevelEditorSubsystem.save_current_level()`). The result's `saved_packages` lists what was written; saving under `content.readOnlyRoots` fails the call.
+- **No file writes from editor Python.** Scripts may read files (specs, JSON) but not write, move or delete them, or start processes (the `guard-editor-python` hook denies it). Text files go through Write/Edit; return results with `print()`.
 - Pass inputs as a spec file path in `args` (args may not contain spaces), and read it relative to `unreal.Paths.project_dir()`.
 
 ## Data-only Blueprint

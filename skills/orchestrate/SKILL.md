@@ -66,7 +66,7 @@ Notes, links to ADRs, decisions.
 
 ## 5. Close
 
-- **Diff review** when the request touched a `*.Build.cs`, `*.uproject`/`*.uplugin`, a public header (`Public/**`), or more than one module: write `git diff` (plus new files: `git add -N` first, or `git diff --no-index` per file) to `Reports/reviews/<YYYY-MM-DD>-<slug>.diff`, dispatch `ueaio:architect-reviewer` on that file, save its message as `…-diff.md`. CHANGES NEEDED goes through the fix loop (same 3-iteration limit), then review the new diff.
+- **Diff review** when the request touched a `*.Build.cs`, `*.uproject`/`*.uplugin`, a public header (`Public/**`), or more than one module: call `git_diff(slug=<request slug>)` (ueaio-tools): it writes the unified diff of tracked and new files to `Reports/reviews/<YYYY-MM-DD>-<slug>.diff` and lists the changed files. Dispatch `ueaio:architect-reviewer` on that file, save its message as `…-diff.md`. CHANGES NEEDED goes through the fix loop (same 3-iteration limit), then review the new diff.
 - Set each finished task `status: done`.
 - Run `run_tests(smoke=true)` once more on the final state.
 - Write `Reports/requests/<YYYY-MM-DD>-<slug>.md`: request, tasks and their final status, reviews (plan and diff verdicts, rounds), ADRs accepted, validation summary, open issues.
