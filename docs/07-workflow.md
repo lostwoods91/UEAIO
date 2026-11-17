@@ -22,6 +22,7 @@ Every request follows the same repeatable process. State lives in files in the t
 - Tasks without dependencies and with non-overlapping write scopes run in parallel (C++ only).
 - Content tasks run one at a time behind the editor lock; `editor-automation` changes content only through ueaio-tools, from specs the orchestrator writes (`Specs/levels/`, `Specs/screenshots/`).
 - Each agent works only within its scope and ends with a report.
+- Agents are dispatched in the foreground, and the orchestrator doesn't end a turn while one is running. In headless runs (`claude -p`, CI) a background agent is killed when the run stops, so its report is never written.
 
 ### 4. Integration (build-integration)
 

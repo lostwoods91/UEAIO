@@ -71,6 +71,7 @@ Notes, links to ADRs, decisions.
 - Use the Agent tool with `subagent_type` `ueaio:gameplay-cpp`, `ueaio:qa-testing` or `ueaio:build-integration`. The prompt is short: the task id (`T-nnn`, required: the ADR hook reads it), the task file path, and anything the agent can't read itself. Set the task's `status: in_progress` first.
 - Dispatch only tasks whose `depends_on` are `done`. The exception is a QA task: it starts when the task it checks is in `review` (set that status when the implementation report says SUCCESS). Independent C++ tasks with non-overlapping `touches` may run in parallel; anything touching the same module runs one at a time, and **content tasks always run one at a time** (one warm editor, one editor lock). If an agent reports `locked`, check `editor_status` and dispatch again when the lock is free.
 - When an agent returns, **read its report** `Reports/tasks/<id>.md`, not just its message. Check the VALIDATION lines yourself; if they're vague ("tests pass"), run `run_tests` with the task's filter to confirm.
+- **Dispatch agents in the foreground** (never `run_in_background`), and never end a turn while an agent is still running. Agents launched together in one message are all waited for. In a non-interactive run (`claude -p`, CI) a background agent is killed when you stop: its report is never written and the run looks finished when it isn't. If you resume a task whose agent was cut off, re-dispatch it in the foreground and wait for its report.
 
 ## 4. Fix loop
 
