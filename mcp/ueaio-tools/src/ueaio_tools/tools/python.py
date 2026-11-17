@@ -151,9 +151,13 @@ def run_python_in_editor(profile: Profile, script_path: str | None = None, code:
     return run_cold(profile, run_dir, script, args, mode, rendering, warning)
 
 
-def run_script(profile: Profile, script: Path, args: list[str], mode: str, rendering: bool = False) -> dict[str, Any]:
-    """Run a script file (anywhere on disk) warm or cold, without lock handling. Used by the content tools."""
+def run_script(profile: Profile, script: Path, args: list[str], mode: str, rendering: bool = False,
+               uproject: Path | None = None) -> dict[str, Any]:
+    """Run a script file (anywhere on disk) warm or cold, without lock handling. Used by the content tools.
+    uproject runs it cold in another project (an asset library); the warm editor belongs to the target."""
     warning = None
+    if uproject is not None and mode == "warm":
+        mode = "commandlet"
     if mode == "warm":
         try:
             warm.ensure(profile)
@@ -161,17 +165,17 @@ def run_script(profile: Profile, script: Path, args: list[str], mode: str, rende
         except warm.WarmError as exc:
             warning, mode = f"Warm editor unavailable, ran cold instead: {exc}", "commandlet"
     run_dir = runner.new_run_dir(profile.reports_dir, "python")
-    return run_cold(profile, run_dir, script, args, mode, rendering, warning)
+    return run_cold(profile, run_dir, script, args, mode, rendering, warning, uproject)
 
 
 def run_cold(profile: Profile, run_dir: Path, script: Path, args: list[str], mode: str, rendering: bool,
-             warning: str | None = None) -> dict[str, Any]:
+             warning: str | None = None, uproject: Path | None = None) -> dict[str, Any]:
     if mode == "editor":
         editor_args = _editor_args(run_dir, script, args)
     else:
         editor_args = ["-run=pythonscript", "-script=" + " ".join([script.as_posix(), *args])]
 
-    run = run_editor(profile, run_dir, editor_args, timeout_s=PYTHON_TIMEOUT_S, rendering=rendering)
+    run = run_editor(profile, run_dir, editor_args, timeout_s=PYTHON_TIMEOUT_S, rendering=rendering, uproject=uproject)
     parsed = run.parsed
     py_failed = bool(parsed.python_errors)
     read_only, errors = _read_only_errors(profile, parsed.saved_packages)

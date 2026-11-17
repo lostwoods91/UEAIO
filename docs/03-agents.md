@@ -8,15 +8,17 @@
 - Each agent ends with the standard report (below) and writes it to `Reports/tasks/<task-id>.md`.
 - Agents read before they write: existing code, ADRs, the task file and relevant reports.
 
-## Core roster (phases 1–5)
+## Roster (core from phases 1–5, world and assets from phase 8)
 
 | Agent | Model | Tools | Default write scope | Responsibility |
 |---|---|---|---|---|
 | **orchestrator** (main session) | Opus | all, filtered by hooks | `Tasks/`, `Docs/ADR/`, `Reports/` | Plan, dispatch, integrate, decide routing, talk to the human |
 | `ueaio:architect-reviewer` | Opus | Read, Grep, Glob, `ueaio-tools.profile_info` | none (returns a review) | Check every plan and risky diffs against ADRs, module boundaries, write scopes, conventions; flag risks; draft ADR text |
 | `ueaio:gameplay-cpp` | Sonnet (Opus for design-heavy tasks) | Read, Edit, Write, Grep, Glob, `ueaio-tools.build` | `Source/<RuntimeModule>/**`, `Source/<EditorModule>/**`, C++ tests | All runtime C++: components, attributes, movement, interaction, combat, AI controllers, AnimInstance logic, UI widgets in C++ |
-| `ueaio:editor-automation` | Sonnet | Read, Write (scripts), `ueaio-tools.run_python_in_editor`, `query_assets`, `validate_assets`, `checkout_content`, `release_editor_lock`, `editor_status`, `python_api_stub` | `Scripts/Python/**`, `Content/**` **only via ueaio-tools** | Create/modify levels, actors, Data Assets, data-only Blueprints, materials, imports; save and validate content |
+| `ueaio:editor-automation` | Sonnet | Read, Write (scripts), `ueaio-tools.run_python_in_editor`, `query_assets`, `validate_assets`, `checkout_content`, `import_assets`, `release_editor_lock`, `editor_status`, `python_api_stub` | `Scripts/Python/**`, `Content/**` **only via ueaio-tools** | Create/modify levels (from world-builder or orchestrator specs), actors, Data Assets, data-only Blueprints, materials, imports (`import_assets`); save and validate content |
 | `ueaio:build-integration` | Sonnet | `ueaio-tools.build`, `cook`, `package`, `launch_test`, Read | `Reports/build/**` | Official builds, UBT/UHT error triage, module dependency checks, cook/package, artifacts |
+| `ueaio:world-builder` (phase 8) | Opus | Read, Write, Edit (specs), `ueaio-tools.profile_info`, `query_assets`, `check_level_spec` | `Specs/levels/**`, `Specs/screenshots/**` | Decides *what* to build: level layouts, areas, POIs, paths, combat zones, lighting intent, screenshot bookmarks, from catalogued assets only; reviews the rendered screenshots of a built level. `editor-automation` builds the spec |
+| `ueaio:asset-integration` (phase 8) | Sonnet | Read, Write, Edit (catalog), `ueaio-tools.profile_info`, `query_assets`, `catalog_assets`, `plan_migration`, `validate_catalog`, `refresh_catalog_presence`, `check_level_spec`, `validate_assets` | `Catalog/**` | Catalogs packs in `Catalog/assets.json`, usually from asset library projects without importing them: collision, LODs, triangles, materials, skeletons, duplicates, source and licence as the human stated them; writes migration requests for library assets a task needs and verifies them after the human migrates; requests imports and fixes from `editor-automation`; never changes or deletes content |
 | `ueaio:qa-testing` | Sonnet | Read, Write (tests), `ueaio-tools.run_tests`, `build`, `run_python_in_editor` (read-only checks), `validate_assets`, `query_assets`, `capture_screenshot`, `launch_test` (later) | `Tests/**`, test C++ in `Source/**/Tests/`, `Reports/qa/**` | Automated and functional tests, data validation, log scanning, screenshot review, regression checks, pass/fail reports |
 
 `gameplay-cpp` loads domain skills on demand: `ueaio:combat`, `ueaio:enemy-ai`, `ueaio:animation-cpp`, `ueaio:ui-cpp`, `ueaio:gas`.
@@ -37,25 +39,40 @@
 
 | Agent | Phase | Role | Writes |
 |---|---|---|---|
-| `ueaio:world-builder` | 8 | Decides *what* to build: level layouts, POIs, paths, combat zones, lighting intent | `Specs/levels/*.json` only. `editor-automation` executes the spec. |
-| `ueaio:asset-integration` | 8 | Catalogs available assets, checks collision/LODs/skeletons/materials, dependencies, licences, duplicates | `Catalog/assets.json`, import requests |
 | `ueaio:combat`, `ueaio:enemy-ai`, `ueaio:character-animation` | 9+ | Split from `gameplay-cpp` only if one context can't hold the domain | Subsets of `Source/**` agreed in an ADR |
 | `ueaio:ui-ux` | 10 | HUD, menus, CommonUI setup, input navigation | UI C++ + UI data assets |
 | `ueaio:vfx-lighting` | 10 | Niagara integration, impact feedback, lights, post-process, GPU cost | Via `editor-automation` requests and specs |
 
-Asset catalog entry format:
+**world-builder** writes JSON only (level and screenshot specs) and runs `check_level_spec` until it passes; it uses the `ueaio:level-design` skill. A second dispatch reviews QA's screenshots and judges each PNG against the layout. No QA task of its own: the build of its spec is what QA verifies.
+
+**asset-integration** writes only `Catalog/**`. Acquisition is the human's (`asset-acquisition`): the task must state each pack's library (or the target), root, source and licence, or the agent reports BLOCKED. Packs normally live in **asset library projects** (profile `assetLibraries`: same engine version, content-only), so the target holds only what it uses. `catalog_assets(..., library=)` scans a library with a cold editor and writes raw scans to `Catalog/scans/<pack>.json`; the agent curates `Catalog/assets.json`. When a spec uses library assets, it writes a migration request (`Catalog/migrations/`), the orchestrator stops for the human to migrate them, and the agent verifies the result (`refresh_catalog_presence`).
+
+Asset catalog (`Catalog/assets.json`, schema `templates/catalog.schema.json`):
 
 ```json
 {
-  "name": "SM_House_01",
-  "type": "StaticMesh",
-  "category": "Architecture",
-  "source": "FAB",
-  "licence": "FAB Standard",
-  "path": "/Game/Environment/Buildings/",
-  "tags": ["house", "village"],
-  "collision": true,
-  "lods": 4
+  "schemaVersion": 1,
+  "packs": [{ "name": "MedievalVillage", "root": "/Game/MedievalVillage", "library": "Scratch", "source": "FAB", "licence": "FAB Standard", "acquired": "2026-11-17" }],
+  "assets": [{
+    "name": "SM_House_01",
+    "type": "StaticMesh",
+    "path": "/Game/MedievalVillage/Meshes/SM_House_01",
+    "pack": "MedievalVillage",
+    "library": "Scratch",
+    "inProject": false,
+    "category": "Architecture",
+    "tags": ["house", "village"],
+    "source": "FAB",
+    "licence": "FAB Standard",
+    "collision": true,
+    "lods": 4,
+    "triangles": 5120,
+    "nanite": false,
+    "bounds": [820, 640, 710],
+    "pivot": "bottom-center",
+    "issues": [],
+    "use": "ok"
+  }]
 }
 ```
 
@@ -66,8 +83,8 @@ Asset catalog entry format:
 | Architecture | orchestrator (decides) + architect-reviewer (checks) | all |
 | Gameplay C++ (incl. combat, AI, anim logic, UI code) | gameplay-cpp | architect-reviewer |
 | Content changes | editor-automation | gameplay-cpp, world-builder, asset-integration |
-| Level design | world-builder (later) | editor-automation, asset-integration |
-| Assets | asset-integration (later) | editor-automation |
+| Level design | world-builder | editor-automation, asset-integration, qa-testing |
+| Assets | asset-integration | editor-automation |
 | Builds and packaging | build-integration | gameplay-cpp |
 | Quality | qa-testing | all |
 

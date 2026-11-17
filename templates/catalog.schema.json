@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ueaio/catalog.schema.json",
+  "title": "UEAIO asset catalog (Catalog/assets.json)",
+  "description": "Curated by the asset-integration agent from catalog_assets scans (Catalog/scans/<pack>.json). Packs usually live in asset library projects (profile assetLibraries) and are migrated into this project on demand; migration requests go in Catalog/migrations/. Level specs may only use /Game meshes listed here (check_level_spec).",
+  "type": "object",
+  "required": ["schemaVersion", "packs", "assets"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "packs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "root", "source", "licence"],
+        "properties": {
+          "name": { "type": "string", "description": "Pack name; matches the scan file name" },
+          "root": { "type": "string", "description": "Content folder, e.g. /Game/MedievalVillage (the same path in the library and, once migrated, in this project; read-only here)" },
+          "library": { "type": ["string", "null"], "description": "assetLibraries name the pack lives in; null when it was added to this project directly" },
+          "libraryProject": { "type": ["string", "null"], "description": "The library's .uproject at scan time" },
+          "source": { "type": "string", "description": "FAB, Marketplace, Megascans, in-house, ..." },
+          "licence": { "type": "string", "description": "As the human stated it at the asset-acquisition checkpoint" },
+          "acquired": { "type": "string", "description": "ISO date the human added it" },
+          "url": { "type": "string" },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "type", "path", "pack"],
+        "properties": {
+          "name": { "type": "string", "examples": ["SM_House_01"] },
+          "type": { "type": "string", "description": "Asset class short name", "examples": ["StaticMesh", "SkeletalMesh", "MaterialInstanceConstant", "Texture2D", "Blueprint"] },
+          "path": { "type": "string", "description": "Package path", "examples": ["/Game/MedievalVillage/Meshes/SM_House_01"] },
+          "pack": { "type": "string" },
+          "library": { "type": ["string", "null"], "description": "Asset library holding the asset; null for assets added to this project directly" },
+          "inProject": { "type": "boolean", "description": "Whether the package exists in this project (migrated); refresh_catalog_presence keeps it current" },
+          "category": { "type": "string", "examples": ["Architecture", "Props", "Foliage", "Terrain", "Modular/Wall", "Modular/Floor", "Lighting"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "source": { "type": "string" },
+          "licence": { "type": "string" },
+          "collision": { "type": "boolean" },
+          "lods": { "type": ["integer", "null"] },
+          "triangles": { "type": "integer" },
+          "nanite": { "type": "boolean" },
+          "materials": { "type": "array", "items": { "type": ["string", "null"] } },
+          "bounds": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "Full size in cm (x, y, z)" },
+          "description": { "type": "string", "description": "One line on what the asset is, written by asset-integration after looking at its thumbnail" },
+          "thumbnail": { "type": "string", "description": "Project-relative PNG from render_thumbnails" },
+          "pivot": { "type": "string", "description": "Where the mesh origin sits in its bounds (render_thumbnails): <bottom|center|top|offset>-<center|edge|corner|offset>, or center", "examples": ["bottom-center", "bottom-corner", "center", "offset-offset"] },
+          "boundsOrigin": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "Centre of the bounds relative to the mesh origin, in cm; an actor placed at P has its bounds centred at P + boundsOrigin" },
+          "snap": { "type": "number", "description": "Grid size in cm for modular pieces" },
+          "skeleton": { "type": ["string", "null"] },
+          "dependencies": { "type": "array", "items": { "type": "string" }, "description": "Recursive /Game packages Migrate copies with this asset (from catalog_assets); plan_migration uses it" },
+          "issues": { "type": "array", "items": { "type": "string" }, "description": "From the scan; kept until fixed" },
+          "use": { "type": "string", "enum": ["ok", "avoid", "needs-fix"], "default": "ok" }
+        }
+      }
+    }
+  }
+}

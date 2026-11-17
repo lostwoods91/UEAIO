@@ -7,7 +7,8 @@ Hooks:
   block-binary-assets   PreToolUse  Write/Edit/MultiEdit/NotebookEdit/Bash/PowerShell
   enforce-write-scope   PreToolUse  Write/Edit/MultiEdit/NotebookEdit
   restrict-engine-calls PreToolUse  Bash/PowerShell
-  restrict-packaging    PreToolUse  ueaio-tools package / launch_test / run_packaged_tests
+  restrict-packaging    PreToolUse  ueaio-tools package / launch_test / run_packaged_tests / import_assets
+                                    (tools only certain agents may call; the name predates import_assets)
   guard-editor-python   PreToolUse  ueaio-tools run_python_in_editor (no direct file writes or processes)
   protect-profile       PreToolUse  Write/Edit/MultiEdit on .ueaio/project.json (writeScopes, humanCheckpoints)
   require-adr-approval  PreToolUse  Agent/Task (main session dispatching an implementation agent)
@@ -176,11 +177,12 @@ def enforce_write_scope(data: dict[str, Any], root: Path, profile: dict[str, Any
 
 
 MCP_PREFIX = "mcp__plugin_ueaio_ueaio-tools__"
-# Who may call the packaging tools besides the orchestrator (docs/06).
+# Who may call these tools besides the orchestrator (docs/06).
 PACKAGING_CALLERS = {
     "package": {"build-integration"},
     "launch_test": {"build-integration"},
     "run_packaged_tests": {"build-integration", "qa-testing"},
+    "import_assets": {"editor-automation"},
 }
 
 

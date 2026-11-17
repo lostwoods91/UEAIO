@@ -232,7 +232,7 @@ def cmd_scaffold(args: argparse.Namespace) -> dict:
         "editor-automation": ["Scripts/Python/**"],
         "build-integration": ["Reports/build/**"],
         "qa-testing": ["Tests/**", "Source/**/Tests/**", "Reports/qa/**"],
-        "world-builder": ["Specs/levels/**"],
+        "world-builder": ["Specs/levels/**", "Specs/screenshots/**"],
         "asset-integration": ["Catalog/**"],
     }
     values = {

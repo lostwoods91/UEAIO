@@ -9,6 +9,7 @@ import pytest
 
 from ueaio_tools.profile import load
 from ueaio_tools import lock, warm
+from ueaio_tools.tools import catalog as content_catalog
 from ueaio_tools.tools import content
 from ueaio_tools.tools import package as pkg
 from ueaio_tools.tools.build import build
@@ -161,6 +162,84 @@ def test_capture_screenshot_reproducible(profile):
             baselines.rmdir()
 
 
+KIT_PATH = "/Game/UEAIOTest/Kit"
+
+
+def _write_cube_gltf(folder: Path) -> Path:
+    """A 100 cm cube as a self-contained glTF (positions + indices, embedded buffer). glTF units are metres."""
+    import base64
+    import struct
+    s = 0.5
+    verts = [(x, y, z) for x in (-s, s) for y in (-s, s) for z in (0.0, 2 * s)]
+    faces = [(0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1),
+             (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)]
+    pos = b"".join(struct.pack("<3f", *v) for v in verts)
+    idx = b"".join(struct.pack("<3H", *f) for f in faces)
+    buf = pos + idx
+    gltf = {
+        "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0, "name": "SM_TestCube"}],
+        "meshes": [{"name": "SM_TestCube", "primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
+        "buffers": [{"byteLength": len(buf), "uri": "data:application/octet-stream;base64," + base64.b64encode(buf).decode()}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": len(pos), "target": 34962},
+                        {"buffer": 0, "byteOffset": len(pos), "byteLength": len(idx), "target": 34963}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 8, "type": "VEC3",
+                       "min": [-s, -s, 0.0], "max": [s, s, 2 * s]},
+                      {"bufferView": 1, "componentType": 5123, "count": 36, "type": "SCALAR"}],
+    }
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "SM_TestCube.gltf"
+    path.write_text(json.dumps(gltf), encoding="utf-8")
+    return path
+
+
+def test_import_and_catalog(profile, tmp_path):
+    _write_cube_gltf(tmp_path / "Drop" / "Props")
+    try:
+        r = content_catalog.import_assets(profile, str(tmp_path / "Drop"), KIT_PATH, "T-ENGINE", replace=True)
+        assert r["status"] == "ok" and any(p.startswith(KIT_PATH + "/Props/") for p in r["imported"]), r
+        assert content.validate_assets(profile, [KIT_PATH])["status"] == "ok"
+        c = content_catalog.catalog_assets(profile, KIT_PATH, "EngineTestKit", source="test", licence="none")
+        assert c["status"] == "ok" and c["counts"].get("StaticMesh", 0) >= 1, c
+        scan = json.loads((profile.root / c["scan_path"]).read_text(encoding="utf-8"))
+        mesh = next(a for a in scan["assets"] if a["type"] == "StaticMesh")
+        assert mesh["triangles"] == 12 and mesh["lods"] >= 1 and mesh["pack"] == "EngineTestKit", mesh
+        assert all(abs(b - 100) < 1 for b in mesh["bounds"]), mesh
+    finally:
+        lock.release(profile, "T-ENGINE")
+        (profile.state_dir("catalog") / "scans" / "EngineTestKit.json").unlink(missing_ok=True)
+
+
+def test_catalog_from_asset_library(profile, tmp_path):
+    """A content-only library project next to the target: import a cube there (cold editor on the library),
+    then catalog it from the target with library=...; nothing lands in the target."""
+    import dataclasses
+    lib = tmp_path / "TestLib"
+    (lib / "Content").mkdir(parents=True)
+    uproject = lib / "TestLib.uproject"
+    uproject.write_text(json.dumps({"FileVersion": 3, "EngineAssociation": profile.data["engine"]["version"],
+                                    "Category": "", "Description": ""}), encoding="utf-8")
+    gltf = _write_cube_gltf(tmp_path / "Drop")
+    lib_profile = dataclasses.replace(profile, data={**profile.data,
+                                                     "assetLibraries": [{"name": "TestLib", "uproject": uproject.as_posix()}]})
+    env, result, _ = content._run_editor_script(
+        lib_profile, "import_assets", {"files": [str(gltf)], "dest_path": "/Game/LibKit", "replace": True, "subdirs": {}},
+        mode="commandlet", uproject=uproject)
+    assert result and result["imported"], (env, result)
+    assert any((lib / "Content" / "LibKit").rglob("*.uasset"))
+    try:
+        c = content_catalog.catalog_assets(lib_profile, "/Game/LibKit", "LibKit", source="test", licence="none",
+                                           library="TestLib")
+        assert c["status"] == "ok" and "in library 'TestLib'" in c["summary"], c
+        scan = json.loads((profile.root / c["scan_path"]).read_text(encoding="utf-8"))
+        mesh = next(a for a in scan["assets"] if a["type"] == "StaticMesh")
+        assert mesh["triangles"] == 12 and mesh["inProject"] is False and mesh["library"] == "TestLib", mesh
+        assert isinstance(mesh.get("dependencies"), list), mesh           # /Game closure recorded for migration plans
+        assert not (profile.root / "Content" / "LibKit").exists()
+    finally:
+        (profile.state_dir("catalog") / "scans" / "LibKit.json").unlink(missing_ok=True)
+
+
 def test_build_stops_warm_editor(profile):
     run_python_in_editor(profile, code="print(1)")
     r = build(profile)
@@ -185,8 +264,11 @@ def test_zz_cleanup_test_map(profile):
     (known issue, docs/05), so the test removes its own untracked leftover after the editor stopped."""
     warm.stop(profile)
     leftover = profile.root / "Content" / "UEAIOTest"
-    for f in leftover.glob("*.umap"):
-        f.unlink()
+    for f in sorted(leftover.rglob("*"), key=lambda x: len(x.parts), reverse=True):
+        if f.is_file() and f.suffix in (".umap", ".uasset"):
+            f.unlink()
+        elif f.is_dir() and not any(f.iterdir()):
+            f.rmdir()
     if leftover.is_dir() and not any(leftover.iterdir()):
         leftover.rmdir()
     assert not leftover.exists()

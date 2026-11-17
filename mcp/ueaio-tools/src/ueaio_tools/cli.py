@@ -16,7 +16,7 @@ from typing import Any, Callable
 from . import envelope
 from .engine import EngineError
 from .profile import ProfileError, load
-from .tools import checkout, content, diff, package, project
+from .tools import catalog, checkout, content, diff, package, project, thumbnails
 from .tools.build import build
 from .tools.logs import log_excerpt
 from .tools.python import run_python_in_editor
@@ -37,6 +37,13 @@ TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "editor_restart": content.editor_restart,
     "release_editor_lock": content.release_editor_lock,
     "checkout_content": checkout.checkout_content,
+    "catalog_assets": catalog.catalog_assets,
+    "import_assets": catalog.import_assets,
+    "check_level_spec": catalog.check_level_spec,
+    "refresh_catalog_presence": catalog.refresh_catalog_presence,
+    "plan_migration": catalog.plan_migration,
+    "validate_catalog": catalog.validate_catalog,
+    "render_thumbnails": thumbnails.render_thumbnails,
     "package": package.package,
     "run_packaged_tests": package.run_packaged_tests,
     "launch_test": package.launch_test,

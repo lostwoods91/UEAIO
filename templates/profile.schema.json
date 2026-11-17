@@ -128,6 +128,20 @@
       },
       "additionalProperties": false
     },
+    "assetLibraries": {
+      "type": "array",
+      "description": "Other UE projects (same engine version, content-only) whose packs are catalogued without importing them; assets are migrated into this project on demand (roadmap phase 8).",
+      "items": {
+        "type": "object",
+        "required": ["name", "uproject"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$" },
+          "uproject": { "type": "string", "pattern": "\\.uproject$", "description": "Absolute path, per machine like engine.root" }
+        },
+        "additionalProperties": false
+      },
+      "default": []
+    },
     "humanCheckpoints": {
       "type": "array",
       "items": { "enum": ["adr-approval", "asset-acquisition", "commit", "package-release"] },

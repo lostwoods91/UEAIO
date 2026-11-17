@@ -1,0 +1,391 @@
+"""catalog_assets / import_assets argument handling and check_level_spec. No engine needed."""
+
+import json
+
+from ueaio_tools import envelope, lock
+from ueaio_tools.tools import catalog
+
+from test_content import make_project
+
+
+def _project(tmp_path):
+    p = make_project(tmp_path, content={"roots": ["/Game"], "readOnlyRoots": ["/Game/Characters/Mannequins", "/Game/Village"]})
+    (tmp_path / "Content" / "Village" / "Meshes").mkdir(parents=True)
+    for name in ("SM_House", "SM_Well", "SM_Fence"):
+        (tmp_path / "Content" / "Village" / "Meshes" / f"{name}.uasset").write_bytes(b"")
+    (tmp_path / "Content" / "Enemy").mkdir(parents=True)
+    (tmp_path / "Content" / "Enemy" / "BP_Enemy.uasset").write_bytes(b"")
+    return p
+
+
+def _catalog(tmp_path, assets):
+    d = tmp_path / "Catalog"
+    d.mkdir(exist_ok=True)
+    (d / "assets.json").write_text(json.dumps({"schemaVersion": 1, "packs": [], "assets": assets}), encoding="utf-8")
+
+
+def _spec(tmp_path, actors, map_path="/Game/Maps/L_Village"):
+    d = tmp_path / "Specs" / "levels"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "village.json").write_text(json.dumps({"map": map_path, "worldPartition": False, "actors": actors}),
+                                    encoding="utf-8")
+    return "Specs/levels/village.json"
+
+
+BASE = [
+    {"label": "Sun", "class": "/Script/Engine.DirectionalLight", "location": [0, 0, 1000], "rotation": [-45, 30, 0]},
+    {"label": "PlayerStart", "class": "/Script/Engine.PlayerStart", "location": [0, 0, 100]},
+    {"label": "Floor", "class": "/Script/Engine.StaticMeshActor", "mesh": "/Engine/BasicShapes/Cube", "location": [0, 0, 0]},
+]
+
+
+# ------------------------------------------------------------------------------------ check_level_spec
+
+def test_spec_ok_with_catalogued_meshes(tmp_path):
+    p = _project(tmp_path)
+    _catalog(tmp_path, [{"name": "SM_House", "type": "StaticMesh", "path": "/Game/Village/Meshes/SM_House", "pack": "Village",
+                         "collision": True}])
+    actors = BASE + [
+        {"label": "House_1", "class": "/Script/Engine.StaticMeshActor", "mesh": "/Game/Village/Meshes/SM_House.SM_House",
+         "location": [500, 0, 0], "folder": "Village/Houses"},
+        {"label": "Enemy_1", "class": "/Game/Enemy/BP_Enemy", "location": [900, 0, 100]},
+    ]
+    r = catalog.check_level_spec(p, _spec(tmp_path, actors))
+    assert r["status"] == envelope.OK, r
+    assert r["actors"] == 5 and r["meshes"]["/Game/Village/Meshes/SM_House"] == 1
+    assert r["warnings_count"] == 0, r
+
+
+def test_spec_errors(tmp_path):
+    p = _project(tmp_path)
+    _catalog(tmp_path, [{"name": "SM_House", "type": "StaticMesh", "path": "/Game/Village/Meshes/SM_House", "pack": "Village"}])
+    actors = [
+        {"label": "A", "class": "/Script/Engine.StaticMeshActor", "mesh": "/Game/Village/Meshes/SM_Well", "location": [0, 0, 0]},
+        {"label": "A", "class": "/Script/Engine.StaticMeshActor", "mesh": "/Game/Village/Meshes/SM_Missing", "location": [0, 0]},
+        {"label": "B", "class": "/Game/Enemy/BP_Nope", "location": [0, 0, 0], "scale": 2},
+        {"class": "StaticMeshActor", "location": [0, 0, 0]},
+    ]
+    r = catalog.check_level_spec(p, _spec(tmp_path, actors, map_path="Maps/L_Village"))
+    assert r["status"] == envelope.FAILED
+    codes = [e["code"] for e in r["errors"]]
+    for code in ("MAP", "UNCATALOGUED", "MESH", "TRANSFORM", "CLASS", "LABEL", "DUPLICATE_LABEL"):
+        assert code in codes, (code, r["errors"])
+    msgs = " ".join(e["message"] for e in r["errors"])
+    assert "SM_Well is not in Catalog/assets.json" in msgs and "SM_Missing doesn't exist" in msgs
+    assert "BP_Nope doesn't exist" in msgs and "'scale' must be three numbers" in msgs
+    assert any("no light actor" in w for w in r["warnings"]) and any("no PlayerStart" in w for w in r["warnings"])
+
+
+def test_spec_without_catalog_checks_existence_only(tmp_path):
+    p = _project(tmp_path)
+    actors = BASE + [{"label": "Well", "class": "/Script/Engine.StaticMeshActor", "mesh": "/Game/Village/Meshes/SM_Well",
+                      "location": [0, 0, 0]}]
+    r = catalog.check_level_spec(p, _spec(tmp_path, actors))
+    assert r["status"] == envelope.OK and any("no catalog yet" in w for w in r["warnings"]), r
+
+
+def test_spec_catalog_warnings(tmp_path):
+    p = _project(tmp_path)
+    _catalog(tmp_path, [{"name": "SM_Fence", "type": "StaticMesh", "path": "/Game/Village/Meshes/SM_Fence", "pack": "Village",
+                         "collision": False, "use": "avoid"}])
+    actors = BASE + [{"label": "Fence", "class": "/Script/Engine.StaticMeshActor", "mesh": "/Game/Village/Meshes/SM_Fence",
+                      "location": [0, 0, 0]}]
+    r = catalog.check_level_spec(p, _spec(tmp_path, actors))
+    assert r["status"] == envelope.OK and r["warnings_count"] == 2, r
+
+
+def test_spec_bad_json_and_outside_project(tmp_path):
+    p = _project(tmp_path)
+    d = tmp_path / "Specs" / "levels"
+    d.mkdir(parents=True)
+    (d / "bad.json").write_text("{ nope", encoding="utf-8")
+    assert catalog.check_level_spec(p, "Specs/levels/bad.json")["errors"][0]["code"] == "JSON"
+    assert "outside the project" in catalog.check_level_spec(p, "../x.json")["summary"]
+    assert "not found" in catalog.check_level_spec(p, "Specs/levels/none.json")["summary"]
+
+
+# --------------------------------------------------------------------------- catalog / import arguments
+
+def test_catalog_assets_rejects_bad_arguments(tmp_path):
+    p = _project(tmp_path)
+    assert "content folder under /Game" in catalog.catalog_assets(p, "/Engine/BasicShapes", "Shapes")["summary"]
+    assert "content folder under /Game" in catalog.catalog_assets(p, "Village", "Village")["summary"]
+    assert "pack must be a short name" in catalog.catalog_assets(p, "/Game/Village", "my pack!")["summary"]
+
+
+def test_import_assets_rejects_bad_arguments(tmp_path):
+    p = _project(tmp_path)
+    src = tmp_path / "Drop"
+    src.mkdir()
+    assert "task_id is required" in catalog.import_assets(p, str(src), "/Game/Kit", "")["summary"]
+    assert "under /Game" in catalog.import_assets(p, str(src), "/Engine/Kit", "T-1")["summary"]
+    r = catalog.import_assets(p, str(src), "/Game/Village/New", "T-1")
+    assert "read-only content root" in r["summary"] and r["hint"]
+    assert "not found" in catalog.import_assets(p, "NoSuchDir", "/Game/Kit", "T-1")["summary"]
+    assert "No importable files" in catalog.import_assets(p, str(src), "/Game/Kit", "T-1")["summary"]
+
+
+def test_import_assets_respects_lock(tmp_path):
+    p = _project(tmp_path)
+    src = tmp_path / "Drop"
+    src.mkdir()
+    (src / "SM_Crate.fbx").write_bytes(b"")
+    lock.acquire(p, "T-001", "editor-automation")
+    r = catalog.import_assets(p, str(src), "/Game/Kit", "T-002")
+    assert r["status"] == envelope.LOCKED and "T-001" in r["summary"]
+
+
+def test_collect_import_files_skips_mesh_textures(tmp_path):
+    src = tmp_path / "Drop"
+    (src / "Props" / "Barrel").mkdir(parents=True)
+    (src / "Textures").mkdir()
+    for f in ("Props/Barrel/barrel.gltf", "Props/Barrel/barrel.bin", "Props/Barrel/barrel_albedo.png",
+              "Textures/T_Ground.png", "readme.txt", "Props/crate.FBX"):
+        (src / f).write_bytes(b"")
+    keep, skipped = catalog.collect_import_files(src)
+    names = sorted(f.relative_to(src).as_posix() for f in keep)
+    assert names == ["Props/Barrel/barrel.gltf", "Props/crate.FBX", "Textures/T_Ground.png"]
+    assert [f.name for f in skipped] == ["barrel_albedo.png"]
+    assert catalog._subdir(src, src / "Props" / "Barrel" / "barrel.gltf") == "Props/Barrel"
+    assert catalog._subdir(src, src / "x.fbx") == ""
+
+
+def test_load_catalog_accepts_list_and_object(tmp_path):
+    p = _project(tmp_path)
+    assert catalog.load_catalog(p) == ([], [])
+    (tmp_path / "Catalog").mkdir()
+    (tmp_path / "Catalog" / "assets.json").write_text(json.dumps([{"path": "/Game/A"}]), encoding="utf-8")
+    assert catalog.load_catalog(p) == ([], [{"path": "/Game/A"}])
+
+
+# ------------------------------------------------------------------------------- asset libraries
+
+def _library(tmp_path, association="5.8", modules=False, name="Scratch"):
+    lib = tmp_path / "libs" / name
+    lib.mkdir(parents=True)
+    up = lib / f"{name}.uproject"
+    data = {"FileVersion": 3, "EngineAssociation": association}
+    if modules:
+        data["Modules"] = [{"Name": name, "Type": "Runtime"}]
+    up.write_text(json.dumps(data), encoding="utf-8")
+    return up
+
+
+def _lib_project(tmp_path, up):
+    p = make_project(tmp_path, engine={"root": "C:/UE", "version": "5.8"},
+                     assetLibraries=[{"name": "Scratch", "uproject": up.as_posix()}])
+    (tmp_path / "Content" / "Village" / "Meshes").mkdir(parents=True)
+    (tmp_path / "Content" / "Village" / "Meshes" / "SM_House.uasset").write_bytes(b"")
+    return p
+
+
+def test_profile_accepts_asset_libraries(tmp_path):
+    up = _library(tmp_path)
+    p = _lib_project(tmp_path, up)
+    assert p.data["assetLibraries"][0]["name"] == "Scratch"
+    assert p.summary()["assetLibraries"][0]["uproject"].endswith("Scratch.uproject")
+
+
+def test_resolve_library(tmp_path):
+    up = _library(tmp_path)
+    p = _lib_project(tmp_path, up)
+    path, error, warnings = catalog.resolve_library(p, "Scratch")
+    assert path == up and error is None and warnings == []
+    assert "Unknown asset library 'Nope'" in catalog.resolve_library(p, "Nope")[1]
+
+
+def test_resolve_library_version_and_modules(tmp_path):
+    up = _library(tmp_path, association="5.9", modules=True)
+    p = _lib_project(tmp_path, up)
+    _, error, _ = catalog.resolve_library(p, "Scratch")
+    assert "UE 5.9 project; this project uses UE 5.8" in error
+    up.write_text(json.dumps({"EngineAssociation": "{GUID}", "Modules": [{"Name": "X"}]}), encoding="utf-8")
+    path, error, warnings = catalog.resolve_library(p, "Scratch")
+    assert error is None and len(warnings) == 2 and any("C++ modules" in w for w in warnings)
+    up.unlink()
+    assert "doesn't exist" in catalog.resolve_library(p, "Scratch")[1]
+
+
+def test_catalog_assets_library_arguments(tmp_path):
+    up = _library(tmp_path)
+    p = _lib_project(tmp_path, up)
+    assert "under /Game in the library" in catalog.catalog_assets(p, "/Other/Pack", "Pack", library="Scratch")["summary"]
+    assert "Unknown asset library" in catalog.catalog_assets(p, "/Game/Pack", "Pack", library="Nope")["summary"]
+
+
+def test_catalog_assets_library_runs_cold_in_library(tmp_path, monkeypatch):
+    up = _library(tmp_path)
+    p = _lib_project(tmp_path, up)
+    seen = {}
+
+    def fake_run(profile, name, payload, *, mode, rendering=False, uproject=None):
+        seen.update(mode=mode, uproject=uproject, root=payload["root"])
+        result = {"total": 2, "scanned": 2, "counts": {"StaticMesh": 2}, "assets": [
+            {"name": "SM_House", "type": "StaticMesh", "path": "/Game/Village/Meshes/SM_House", "issues": []},
+            {"name": "SM_Well", "type": "StaticMesh", "path": "/Game/Village/Meshes/SM_Well", "issues": ["no collision (x)"]}]}
+        return {"status": "ok", "duration_s": 1.0}, result, tmp_path
+
+    monkeypatch.setattr(catalog, "_run_editor_script", fake_run)
+    r = catalog.catalog_assets(p, "/Game/Village", "Village", source="FAB", licence="FAB Standard", library="Scratch")
+    assert r["status"] == envelope.OK, r
+    assert seen == {"mode": "commandlet", "uproject": up, "root": "/Game/Village"}
+    assert "in library 'Scratch'" in r["summary"] and "1 already in this project" in r["summary"]
+    scan = json.loads((tmp_path / "Catalog" / "scans" / "Village.json").read_text(encoding="utf-8"))
+    assert scan["library"] == "Scratch" and scan["libraryProject"] == up.as_posix()
+    by_name = {a["name"]: a for a in scan["assets"]}
+    assert by_name["SM_House"]["inProject"] is True and by_name["SM_Well"]["inProject"] is False
+    assert by_name["SM_Well"]["library"] == "Scratch" and by_name["SM_Well"]["licence"] == "FAB Standard"
+
+
+def test_spec_not_migrated(tmp_path):
+    up = _library(tmp_path)
+    p = _lib_project(tmp_path, up)
+    _catalog(tmp_path, [
+        {"name": "SM_House", "type": "StaticMesh", "path": "/Game/Village/Meshes/SM_House", "pack": "Village", "library": "Scratch"},
+        {"name": "SM_Well", "type": "StaticMesh", "path": "/Game/Village/Meshes/SM_Well", "pack": "Village", "library": "Scratch"},
+        {"name": "BP_Torch", "type": "Blueprint", "path": "/Game/Village/BP_Torch", "pack": "Village", "library": "Scratch"},
+    ])
+    actors = BASE + [
+        {"label": "House", "class": "/Script/Engine.StaticMeshActor", "mesh": "/Game/Village/Meshes/SM_House", "location": [0, 0, 0]},
+        {"label": "Well_1", "class": "/Script/Engine.StaticMeshActor", "mesh": "/Game/Village/Meshes/SM_Well", "location": [0, 0, 0]},
+        {"label": "Well_2", "class": "/Script/Engine.StaticMeshActor", "mesh": "/Game/Village/Meshes/SM_Well", "location": [9, 0, 0]},
+        {"label": "Torch", "class": "/Game/Village/BP_Torch", "location": [0, 0, 0]},
+    ]
+    r = catalog.check_level_spec(p, _spec(tmp_path, actors))
+    assert r["status"] == envelope.FAILED
+    assert [e["code"] for e in r["errors"]] == ["NOT_MIGRATED", "NOT_MIGRATED"], r["errors"]
+    assert r["to_migrate"] == {"Scratch": ["/Game/Village/BP_Torch", "/Game/Village/Meshes/SM_Well"]}
+    assert "2 asset(s) to migrate from Scratch" in r["summary"]
+
+
+def test_refresh_catalog_presence(tmp_path):
+    up = _library(tmp_path)
+    p = _lib_project(tmp_path, up)
+    assert "No catalog" in catalog.refresh_catalog_presence(p)["summary"]
+    _catalog(tmp_path, [
+        {"name": "SM_House", "path": "/Game/Village/Meshes/SM_House", "inProject": False},
+        {"name": "SM_Well", "path": "/Game/Village/Meshes/SM_Well", "inProject": True},
+        {"name": "SM_Fence", "path": "/Game/Village/Meshes/SM_Fence"},
+        {"name": "Cube", "path": "/Engine/BasicShapes/Cube"},
+    ])
+    r = catalog.refresh_catalog_presence(p)
+    assert r["arrived"] == ["/Game/Village/Meshes/SM_House"] and r["gone"] == ["/Game/Village/Meshes/SM_Well"]
+    assert r["library_only"] == 2
+    saved = {a["name"]: a for a in catalog.load_catalog(p)[1]}
+    assert saved["SM_House"]["inProject"] is True and saved["SM_Well"]["inProject"] is False
+    assert saved["SM_Fence"]["inProject"] is False and "inProject" not in saved["Cube"]
+    again = catalog.refresh_catalog_presence(p)
+    assert again["artifacts"] == [] and "0 newly" in again["summary"]
+
+
+# ---------------------------------------------------------------------------------- migration plan
+
+def _scan(tmp_path, pack, library, root, assets):
+    d = tmp_path / "Catalog" / "scans"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{pack}.json").write_text(json.dumps({"pack": pack, "library": library, "root": root, "assets": assets}),
+                                    encoding="utf-8")
+
+
+def _migration_project(tmp_path):
+    up = _library(tmp_path)
+    p = _lib_project(tmp_path, up)       # pilot has /Game/Village/Meshes/SM_House
+    (tmp_path / "Content" / "Input").mkdir(parents=True)
+    (tmp_path / "Content" / "Input" / "IA_Move.uasset").write_bytes(b"")
+    _catalog(tmp_path, [
+        {"name": "SM_Well", "type": "StaticMesh", "path": "/Game/Village/Meshes/SM_Well", "pack": "Village", "library": "Scratch"},
+        {"name": "BP_Guard", "type": "Blueprint", "path": "/Game/Village/BP_Guard", "pack": "Village", "library": "Scratch"},
+        {"name": "SM_Lamp", "type": "StaticMesh", "path": "/Game/Lamps/SM_Lamp", "pack": "Lamps", "library": "Scratch"},
+        {"name": "SM_Pot", "type": "StaticMesh", "path": "/Game/Pots/SM_Pot", "pack": "Pots", "library": "Other"},
+    ])
+    _scan(tmp_path, "Village", "Scratch", "/Game/Village", [
+        {"path": "/Game/Village/Meshes/SM_Well", "dependencies": ["/Game/Village/Materials/M_Stone", "/Game/Village/Meshes/SM_House"]},
+        {"path": "/Game/Village/BP_Guard", "dependencies": ["/Game/Input/IA_Move", "/Game/Village/Meshes/SM_Well"]},
+    ])
+    _scan(tmp_path, "Lamps", "Scratch", "/Game/Lamps", [{"path": "/Game/Lamps/SM_Lamp", "dependencies": ["/Game/Pots/M_Clay"]}])
+    _scan(tmp_path, "Pots", "Other", "/Game/Pots", [{"path": "/Game/Pots/SM_Pot"}])
+    return p
+
+
+def test_plan_migration_clean(tmp_path):
+    p = _migration_project(tmp_path)
+    r = catalog.plan_migration(p, ["/Game/Village/Meshes/SM_Well.SM_Well"])
+    assert r["status"] == envelope.OK, r
+    plan = r["plans"]["Scratch"]
+    assert plan["assets"] == ["/Game/Village/Meshes/SM_Well"] and plan["copies"] == 3
+    assert plan["new"] == ["/Game/Village/Materials/M_Stone", "/Game/Village/Meshes/SM_Well"]
+    assert plan["already_in_project"] == 1 and plan["conflicts"] == []    # SM_House: same library's pack
+
+
+def test_plan_migration_conflict(tmp_path):
+    p = _migration_project(tmp_path)
+    r = catalog.plan_migration(p, ["/Game/Village/BP_Guard"])
+    assert r["status"] == envelope.FAILED and r["hint"]
+    assert r["plans"]["Scratch"]["conflicts"] == ["/Game/Input/IA_Move"]
+    assert r["errors"][0]["code"] == "MIGRATION_CONFLICT" and "overwrite /Game/Input/IA_Move" in r["errors"][0]["message"]
+
+
+def test_plan_migration_problems_and_warnings(tmp_path):
+    p = _migration_project(tmp_path)
+    r = catalog.plan_migration(p, ["/Game/Nope/SM_X", "/Game/Lamps/SM_Lamp", "/Game/Pots/SM_Pot"])
+    assert r["errors"][0]["code"] == "UNCATALOGUED"
+    assert any("two libraries use the same folder" in w for w in r["warnings"])          # M_Clay under Other's pack
+    assert any("/Game/Pots/SM_Pot: no dependency list" in w for w in r["warnings"])
+    assert set(r["plans"]) == {"Scratch", "Other"}
+    assert "packages is empty" in catalog.plan_migration(p, [])["summary"]
+
+
+def test_spec_reports_migration_conflict(tmp_path):
+    p = _migration_project(tmp_path)
+    actors = BASE + [
+        {"label": "Well", "class": "/Script/Engine.StaticMeshActor", "mesh": "/Game/Village/Meshes/SM_Well", "location": [0, 0, 0]},
+        {"label": "Guard", "class": "/Game/Village/BP_Guard", "location": [0, 0, 0]},
+    ]
+    r = catalog.check_level_spec(p, _spec(tmp_path, actors))
+    codes = [e["code"] for e in r["errors"]]
+    assert codes.count("NOT_MIGRATED") == 2 and codes.count("MIGRATION_CONFLICT") == 1, r["errors"]
+    assert r["migration"]["Scratch"]["conflicts"] == ["/Game/Input/IA_Move"]
+
+
+# ---------------------------------------------------------------------------------- validate_catalog
+
+def test_validate_catalog_ok_and_missing(tmp_path):
+    up = _library(tmp_path)
+    p = _lib_project(tmp_path, up)
+    assert "No catalog" in catalog.validate_catalog(p)["summary"]
+    d = tmp_path / "Catalog"
+    d.mkdir()
+    (d / "assets.json").write_text(json.dumps({"schemaVersion": 1, "packs": [
+        {"name": "Village", "root": "/Game/Village", "library": "Scratch", "source": "FAB", "licence": "FAB Standard License"}],
+        "assets": [{"name": "SM_House", "type": "StaticMesh", "path": "/Game/Village/Meshes/SM_House", "pack": "Village",
+                    "library": "Scratch", "snap": 500, "bounds": [500, 500, 10], "use": "ok"}]}), encoding="utf-8")
+    r = catalog.validate_catalog(p)
+    assert r["status"] == envelope.OK and "1 asset(s)" in r["summary"], r
+
+
+def test_validate_catalog_errors(tmp_path):
+    up = _library(tmp_path)
+    p = _lib_project(tmp_path, up)
+    d = tmp_path / "Catalog"
+    d.mkdir()
+    (d / "assets.json").write_text(json.dumps({"schemaVersion": 1, "packs": [
+        {"name": "Village", "root": "/Game/Village", "library": "Nope", "source": "FAB", "licence": "x"}],
+        "assets": [
+            {"name": "A", "type": "StaticMesh", "path": "/Game/Village/A", "pack": "Village", "library": "Nope", "snap": {"grid": 500}},
+            {"name": "A", "type": "StaticMesh", "path": "/Game/Village/A.A", "pack": "Village", "library": "Nope"},
+            {"name": "B", "type": "StaticMesh", "path": "/Game/Village/B", "pack": "Other", "use": "maybe"},
+            {"name": "C", "type": "StaticMesh", "path": "/Game/Village/C", "pack": "Village", "library": "Scratch"},
+        ]}), encoding="utf-8")
+    r = catalog.validate_catalog(p)
+    assert r["status"] == envelope.FAILED
+    codes = [e["code"] for e in r["errors"]]
+    for code in ("SCHEMA", "LIBRARY", "DUPLICATE", "PACK"):
+        assert code in codes, (code, r["errors"])
+    msgs = " ".join(e["message"] for e in r["errors"])
+    assert "$.assets[0].snap (/Game/Village/A): {'grid': 500} is not of type 'number'" in msgs
+    assert "library 'Nope' is not in the profile's assetLibraries" in msgs
+    assert "/Game/Village/A is listed 2 times" in msgs and "pack 'Other' has no entry" in msgs
+    assert "library 'Scratch' differs from its pack's 'Nope'" in msgs
+    assert r["schema_fields"]["snap"] == 1 and r["schema_fields"]["use"] == 1
+    (d / "assets.json").write_text("{ bad", encoding="utf-8")
+    assert catalog.validate_catalog(p)["errors"][0]["code"] == "JSON"

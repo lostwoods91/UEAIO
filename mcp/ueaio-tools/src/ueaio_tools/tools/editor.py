@@ -32,9 +32,10 @@ class EditorRun:
 
 
 def run_editor(profile: Profile, run_dir: Path, extra_args: list[str], *, timeout_s: int,
-               rendering: bool = False) -> EditorRun:
+               rendering: bool = False, uproject: Path | None = None) -> EditorRun:
+    """Run the profile's engine on the target project, or on another project (an asset library) when given."""
     log_path = run_dir / "editor.log"
-    cmd = [str(engine.editor_cmd(profile)), str(profile.uproject), *extra_args, *COMMON_ARGS,
+    cmd = [str(engine.editor_cmd(profile)), str(uproject or profile.uproject), *extra_args, *COMMON_ARGS,
            f"-abslog={log_path}"]
     if not rendering:
         cmd.append("-nullrhi")

@@ -10,11 +10,13 @@ from mcp.server.mcpserver import MCPServer
 from . import __version__, envelope
 from .engine import EngineError
 from .profile import Profile, ProfileError, load
+from .tools import catalog as _catalog
 from .tools import checkout as _checkout
 from .tools import content as _content
 from .tools import diff as _diff
 from .tools import package as _package
 from .tools import project as _project
+from .tools import thumbnails as _thumbnails
 from .tools.build import build as _build
 from .tools.logs import log_excerpt as _log_excerpt
 from .tools.python import run_python_in_editor as _run_python
@@ -132,6 +134,82 @@ async def capture_screenshot(spec_path: str, update_baseline: bool = False, tole
     baseline (only when the checks pass). Open the PNGs (Read) to look at them.
     """
     return await _with_profile(_content.capture_screenshot, spec_path, update_baseline, tolerance)
+
+
+@server.tool()
+async def catalog_assets(root: str, pack: str, source: str | None = None, licence: str | None = None,
+                         classes: list[str] | None = None, limit: int = 2000,
+                         library: str | None = None) -> dict[str, Any]:
+    """Scan a content folder (e.g. a pack added from FAB under /Game/<Pack>) and write per-asset facts to
+    Catalog/scans/<pack>.json: type, path, collision, LODs, triangles, Nanite, material slots, bounds (cm),
+    skeleton, texture size, and issues (no collision, single LOD on a heavy mesh, empty material slots,
+    duplicates). source/licence are recorded as the human stated them. classes limits it to short class
+    names ("StaticMesh"). Read-only on content. Curate Catalog/assets.json from the scan.
+    library: the name of an asset library project from the profile's assetLibraries. The scan then runs in
+    that project (a cold editor, about a minute), nothing is imported, and each asset records inProject
+    (whether it was already migrated into this project).
+    """
+    return await _with_profile(_catalog.catalog_assets, root, pack, source, licence, classes, limit, library)
+
+
+@server.tool()
+async def plan_migration(packages: list[str]) -> dict[str, Any]:
+    """What Unreal's Migrate would copy into this project for these catalogued library assets: per library,
+    the requested assets, every /Game dependency (recorded by catalog_assets), packages already here from the
+    same library's packs, and conflicts: packages that already exist here outside that library's packs, which
+    Migrate would overwrite (e.g. /Game/Input, /Game/Characters). Fails on any conflict. Run it before
+    writing a migration request; check_level_spec runs it for a spec's NOT_MIGRATED assets."""
+    return await _with_profile(_catalog.plan_migration, packages)
+
+
+@server.tool()
+async def render_thumbnails(root: str, pack: str, library: str | None = None, size: int = 256,
+                            limit: int = 600, exposure_bias: float = 0.0) -> dict[str, Any]:
+    """Render one image per static mesh under a pack root (in the asset library project when `library` is
+    given) to Catalog/thumbnails/<pack>/, and tile them into labelled contact sheets of 16
+    (Catalog/thumbnails/<pack>/sheets/sheet_NN.png: name, size in cm, pivot per cell). Also works out each
+    mesh's pivot (bottom-center, bottom-corner, center, ...) and adds pivot, boundsOrigin and thumbnail to
+    Catalog/scans/<pack>.json. A fresh rendering editor: about a minute to start, then well under a second
+    per mesh. Read the sheets to describe the assets. Raise exposure_bias if the images are too dark."""
+    return await _with_profile(_thumbnails.render_thumbnails, root, pack, library, size, limit, exposure_bias)
+
+
+@server.tool()
+async def validate_catalog() -> dict[str, Any]:
+    """Check Catalog/assets.json against the catalog schema (templates/catalog.schema.json in the plugin) and
+    for consistency: unique asset paths, every asset's pack in packs[], pack libraries in the profile's
+    assetLibraries, asset and pack library agree. Errors give the JSON path and the asset. Run it after every
+    change to the catalog; it must pass before reporting."""
+    return await _with_profile(_catalog.validate_catalog)
+
+
+@server.tool()
+async def refresh_catalog_presence() -> dict[str, Any]:
+    """Re-check inProject for every /Game asset in Catalog/assets.json against this project's Content files
+    (after the human migrated assets from a library) and save the catalog. Lists what arrived or disappeared."""
+    return await _with_profile(_catalog.refresh_catalog_presence)
+
+
+@server.tool()
+async def import_assets(source_dir: str, dest_path: str, task_id: str, replace: bool = False) -> dict[str, Any]:
+    """Import FBX / glTF / GLB / OBJ meshes and textures from a folder (absolute or project-relative) into a
+    content folder, keeping sub-folders, and save them. Textures next to a mesh file come in with its
+    materials. Takes the editor lock for task_id. dest_path must be under the content roots and not under a
+    read-only root. Returns the imported packages and post-import issues (collision, LODs, materials).
+    replace=true re-imports over existing assets.
+    """
+    return await _with_profile(_catalog.import_assets, source_dir, dest_path, task_id, replace)
+
+
+@server.tool()
+async def check_level_spec(spec_path: str) -> dict[str, Any]:
+    """Check a level spec (Specs/levels/<name>.json) without the editor: map path, actors with label, class
+    and location, unique labels, every /Game mesh and Blueprint exists, and every /Game mesh is in
+    Catalog/assets.json. Catalogued assets that are still only in an asset library give NOT_MIGRATED errors,
+    listed per library in `to_migrate`. Warns about no lights, no PlayerStart and meshes without collision.
+    Run it before handing a spec to editor-automation.
+    """
+    return await _with_profile(_catalog.check_level_spec, spec_path)
 
 
 @server.tool()

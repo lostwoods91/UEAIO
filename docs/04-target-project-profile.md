@@ -57,7 +57,7 @@ The profile is the contract between UEAIO and a target Unreal project. The plugi
     "editor-automation": ["Scripts/Python/**"],         // Content/ only through ueaio-tools
     "build-integration": ["Reports/build/**"],
     "qa-testing": ["Tests/**", "Source/**/Tests/**", "Reports/qa/**"],
-    "world-builder": ["Specs/levels/**"],
+    "world-builder": ["Specs/levels/**", "Specs/screenshots/**"],
     "asset-integration": ["Catalog/**"]
   },
   "screenshots": {
@@ -76,6 +76,9 @@ The profile is the contract between UEAIO and a target Unreal project. The plugi
     "lfs": true,
     "lockContent": true                      // LFS locks for .uasset/.umap
   },
+  "assetLibraries": [                        // other UE projects whose packs are catalogued, not imported
+    { "name": "Scratch", "uproject": "D:/Dev/AssetScratch/AssetScratch.uproject" }
+  ],
   "humanCheckpoints": [                      // orchestrator stops and asks
     "adr-approval",
     "asset-acquisition",

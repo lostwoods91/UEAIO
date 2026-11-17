@@ -21,12 +21,13 @@ DEFAULT_TOLERANCE = 2.0     # mean absolute difference per channel (0-255) allow
 
 
 def _run_editor_script(profile: Profile, name: str, payload: dict[str, Any], *, mode: str,
-                       rendering: bool = False) -> tuple[dict[str, Any], dict[str, Any] | None, Path]:
+                       rendering: bool = False, uproject: Path | None = None
+                       ) -> tuple[dict[str, Any], dict[str, Any] | None, Path]:
     run_dir = runner.new_run_dir(profile.reports_dir, name)
     payload = {**payload, "result_path": str(run_dir / "result.json")}
     payload_path = run_dir / "payload.json"
     payload_path.write_text(json.dumps(payload), encoding="utf-8")
-    env = run_script(profile, SCRIPTS / f"{name}.py", [str(payload_path)], mode, rendering)
+    env = run_script(profile, SCRIPTS / f"{name}.py", [payload_path.as_posix()], mode, rendering, uproject)
     result_path = Path(payload["result_path"])
     result = json.loads(result_path.read_text(encoding="utf-8")) if result_path.is_file() else None
     return env, result, run_dir

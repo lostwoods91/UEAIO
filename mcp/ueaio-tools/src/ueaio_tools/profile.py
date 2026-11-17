@@ -108,7 +108,7 @@ class Profile:
     def summary(self) -> dict[str, Any]:
         d = self.data
         keys = ("name", "uproject", "engine", "modules", "targets", "platforms",
-                "buildConfigs", "tests", "paths", "humanCheckpoints")
+                "buildConfigs", "tests", "paths", "assetLibraries", "humanCheckpoints")
         return {"root": self.root.as_posix(), **{k: d[k] for k in keys}}
 
 

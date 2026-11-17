@@ -12,7 +12,7 @@ ORCHESTRATOR  (main Claude Code session + plugin instructions + target profile)
   |
   +-- AGENTS  (Claude Code subagents shipped by the plugin)
   |     architect-reviewer, gameplay-cpp, editor-automation,
-  |     build-integration, qa-testing, (later: world-builder, asset-integration, ...)
+  |     build-integration, qa-testing, world-builder, asset-integration, (later: ui-ux, ...)
   |
   +-- ENFORCEMENT  (plugin hooks + permissions, driven by the profile)
   |
