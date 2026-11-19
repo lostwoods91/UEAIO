@@ -290,10 +290,13 @@ async def run_packaged_tests(filter: str | None = None, build_path: str | None =
 
 
 @server.tool()
-async def launch_test(seconds: int | None = None, build_path: str | None = None) -> dict[str, Any]:
-    """Start the packaged game on its default map for `seconds` (default tests.launchTestSeconds) and check
-    it loads a map and doesn't log fatal errors, assertions, ensures or crashes."""
-    return await _with_profile(_package.launch_test, seconds, build_path)
+async def launch_test(seconds: int | None = None, build_path: str | None = None,
+                      map: str | None = None) -> dict[str, Any]:
+    """Start the packaged game for `seconds` (default tests.launchTestSeconds) and check it loads a map and
+    doesn't log fatal errors, assertions, ensures or crashes. `map` (a package path like /Game/Maps/L_Name)
+    starts on that map instead of the default one; loading any other map fails with WRONG_MAP (usually the
+    map isn't in +MapsToCook)."""
+    return await _with_profile(_package.launch_test, seconds, build_path, map)
 
 
 @server.tool()

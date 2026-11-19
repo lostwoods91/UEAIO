@@ -153,8 +153,21 @@ def run_packaged_tests(profile: Profile, filter: str | None = None, build_path: 
                          tests=[t.as_dict() for t in report.tests][:100], **common)
 
 
-def launch_test(profile: Profile, seconds: int | None = None, build_path: str | None = None) -> dict[str, Any]:
+def _map_package(map: str) -> str | None:
+    """'/Game/Maps/L_X' or '/Game/Maps/L_X.L_X' -> '/Game/Maps/L_X'; anything that isn't a long package path -> None."""
+    path = map.strip().split(".")[0]
+    return path if re.fullmatch(r"/[A-Za-z0-9_]+(/[A-Za-z0-9_]+)+", path) else None
+
+
+def launch_test(profile: Profile, seconds: int | None = None, build_path: str | None = None,
+                map: str | None = None) -> dict[str, Any]:
     seconds = seconds or profile.data["tests"]["launchTestSeconds"]
+    wanted = None
+    if map:
+        wanted = _map_package(map)
+        if wanted is None:
+            return envelope.make(envelope.FAILED, f"map must be a package path like /Game/Maps/L_Name, got '{map}'",
+                                 errors=[envelope.error(None, None, "BAD_MAP", map)])
     exe, problem = _resolve_exe(profile, build_path)
     if exe is None:
         return envelope.make(envelope.FAILED, problem or "No packaged game")
@@ -162,7 +175,8 @@ def launch_test(profile: Profile, seconds: int | None = None, build_path: str | 
     log_path = run_dir / "game.log"
     start = time.monotonic()
     with (run_dir / "stdout.log").open("w", encoding="utf-8") as out:
-        proc = subprocess.Popen(_game_cmd(exe, log_path, []), cwd=exe.parent, stdout=out, stderr=subprocess.STDOUT,
+        proc = subprocess.Popen(_game_cmd(exe, log_path, [wanted] if wanted else []), cwd=exe.parent,
+                                stdout=out, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         try:
             code = proc.wait(timeout=seconds)
@@ -174,9 +188,15 @@ def launch_test(profile: Profile, seconds: int | None = None, build_path: str | 
     text = runner.read_text(log_path)
     errors = _criticals(text)
     loaded = re.findall(r"LoadMap Load map complete (\S+)", text)
+    wrong_map = bool(wanted and loaded and not any(m.lower() == wanted.lower() for m in loaded))
+    if wrong_map:  # a map missing from the package makes the game fall back to its default map
+        errors = errors + [envelope.error(None, None, "WRONG_MAP",
+                                          f"asked for {wanted}, loaded {', '.join(loaded)}; is it in +MapsToCook?")]
     ok = not errors and (still_running or code == 0) and bool(loaded)
     if ok:
         summary = f"Game ran {seconds} s without crashing (map {loaded[-1]})"
+    elif wrong_map:
+        summary = f"The game loaded {loaded[-1]} instead of {wanted}"
     elif errors:
         summary = f"Game logged {len(errors)} critical error(s)"
     elif not loaded:
@@ -185,5 +205,5 @@ def launch_test(profile: Profile, seconds: int | None = None, build_path: str | 
         summary = f"Game exited early with code {code}"
     return envelope.make(envelope.OK if ok else envelope.FAILED, summary, errors=errors,
                          artifacts=[profile.rel(log_path)], duration_s=time.monotonic() - start,
-                         log_path=profile.rel(log_path), build_path=profile.rel(exe),
+                         log_path=profile.rel(log_path), build_path=profile.rel(exe), map=wanted, loaded_maps=loaded,
                          log_tail=None if ok else runner.tail(text))

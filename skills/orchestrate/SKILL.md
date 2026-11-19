@@ -14,7 +14,7 @@ A request that only checks the current state (run the tests, build a target, pac
 - **Analyse** as in §1, without the ADR step.
 - **Plan one task** (§2 format), `touches: []`. Its acceptance lists the checks and what passing means (for example "`run_packaged_tests` passes every `<functionalFilter>` test", "`launch_test` runs without crash, fatal or ensure"). The owner:
   - `qa-testing` for editor tests (`run_tests`, `validate_assets`);
-  - `build-integration` for builds and packaged runs. A packaged check uses the full recipe: `build` the game target, `package`, `run_packaged_tests`, then `launch_test` on the package.
+  - `build-integration` for builds and packaged runs. A packaged check uses the full recipe: `build` the game target, `package`, `run_packaged_tests`, then `launch_test` on the package (with `map=` once per map the request names, such as newly cooked levels).
   - When the request asks for both, use two tasks, with the packaged one depending on the editor one.
 - **Skip** the plan review (§2b), the ADR checkpoint (§2c) and the diff review: there is no change to review. If the analysis finds something to change first, it's a change request: follow §1–§5.
 - **Dispatch and read the report** as in §3. Confirm the numbers yourself from the artifacts the report names (the automation `index.json`, the launch log), not from its summary.

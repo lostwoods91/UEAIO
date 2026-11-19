@@ -57,3 +57,37 @@ def test_find_exe_and_missing_package(tmp_path):
 def test_criticals():
     text = "LogWindows: Error: === Critical error ===\nLogTemp: fine\nLogOutputDevice: Error: Ensure condition failed: x"
     assert [e["code"] for e in package._criticals(text)] == ["CRITICAL", "CRITICAL"]
+
+
+class _FakeGame:
+    """Stands in for the packaged exe: writes a log that loads `loads`, then exits 0."""
+    loads = "/Game/Test/L_Default"
+    last_cmd = None
+
+    def __init__(self, cmd, **_):
+        _FakeGame.last_cmd = cmd
+        log = next(a for a in cmd if a.startswith("-abslog=")).split("=", 1)[1]
+        Path(log).write_text(f"LogGlobalStatus: UEngine::LoadMap Load map complete {_FakeGame.loads}\n", encoding="utf-8")
+        self.pid = 1
+
+    def wait(self, timeout=None):
+        return 0
+
+
+def test_launch_test_map(tmp_path, monkeypatch):
+    p = make_project(tmp_path)
+    folder = package.package_dir(p, "Win64", "Development")
+    folder.mkdir(parents=True)
+    (folder / "Game.exe").write_bytes(b"MZ")
+    monkeypatch.setattr(package.subprocess, "Popen", _FakeGame)
+    r = package.launch_test(p, seconds=1)
+    assert r["status"] == envelope.OK and "map" not in r and _FakeGame.last_cmd[1] == "-unattended"
+    _FakeGame.loads = "/Game/Maps/L_Dungeon"
+    r = package.launch_test(p, seconds=1, map="/Game/Maps/L_Dungeon.L_Dungeon")
+    assert r["status"] == envelope.OK and _FakeGame.last_cmd[1] == "/Game/Maps/L_Dungeon"
+    assert r["loaded_maps"] == ["/Game/Maps/L_Dungeon"]
+    _FakeGame.loads = "/Game/Test/L_Default"  # map not cooked: the game falls back to its default map
+    r = package.launch_test(p, seconds=1, map="/Game/Maps/L_Village")
+    assert r["status"] == envelope.FAILED and [e["code"] for e in r["errors"]] == ["WRONG_MAP"]
+    assert "instead of /Game/Maps/L_Village" in r["summary"]
+    assert [e["code"] for e in package.launch_test(p, map="L_Village")["errors"]] == ["BAD_MAP"]
