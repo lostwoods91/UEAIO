@@ -86,11 +86,17 @@ def read_tasks(project: Path) -> list[dict[str, Any]]:
         status, _, note = _field(fm_text, "status").partition("#")
         report = project / "Reports" / "tasks" / f"{tid}.md"
         report_status = ""
+        status = status.strip()
         if report.is_file():
             m = re.search(r"^\s*STATUS:\s*(\S+)", report.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
             report_status = m.group(1) if m else "?"
+            # The agent wrote its report after the orchestrator last touched the task file: the task is finished
+            # on the agent's side and waits for the orchestrator to read the report and set its status.
+            if status in ("todo", "in_progress") and report.stat().st_mtime > f.stat().st_mtime:
+                note = (f"task file still says {status}; " + note.strip()).rstrip("; ")
+                status = "awaiting-orchestrator"
         out.append({"id": tid, "title": _field(fm_text, "title"), "owner": _field(fm_text, "owner"),
-                    "status": status.strip(), "note": note.strip(), "report": report_status})
+                    "status": status, "note": note.strip(), "report": report_status})
     return out
 
 
@@ -128,8 +134,13 @@ class Run:
         self.calls: dict[str, dict[str, Any]] = {}
         self.agent_of_call: dict[str, str] = {}
         self.task_ids: set[str] = set()
+        self.agent_tasks: dict[str, set[str]] = {}   # open Agent call id -> task ids in its description/prompt
         self.planned = False     # the orchestrator created task files: this run started a request
         self.finished: dict[str, Any] | None = None
+
+    def running_tasks(self) -> set[str]:
+        """Task ids an agent is working on right now (its Agent call has no result yet)."""
+        return set().union(*self.agent_tasks.values()) if self.agent_tasks else set()
 
     def add_message(self, m: dict[str, Any], who: str, ts: str) -> None:
         kind = m.get("type")
@@ -145,7 +156,9 @@ class Run:
                     if name in ("Agent", "Task"):
                         self.agent_of_call[c["id"]] = str(inp.get("subagent_type", "agent")).replace("ueaio:", "")
                         if who == "orchestrator":
-                            self.task_ids.update(TASK_ID.findall(str(inp.get("prompt", ""))[:200]))
+                            ids = set(TASK_ID.findall(str(inp.get("prompt", ""))[:200]))
+                            self.task_ids.update(ids)
+                            self.agent_tasks[c["id"]] = ids | set(TASK_ID.findall(str(inp.get("description", ""))))
                     if name in ("Write", "Edit", "MultiEdit") and who == "orchestrator":
                         found = TASK_FILE.findall(str(inp.get("file_path", "")))
                         self.task_ids.update(found)
@@ -158,6 +171,7 @@ class Run:
             for c in content if isinstance(content, list) else []:
                 if isinstance(c, dict) and c.get("type") == "tool_result" and c.get("tool_use_id") in self.calls:
                     ev = self.calls[c["tool_use_id"]]
+                    self.agent_tasks.pop(c["tool_use_id"], None)       # that agent has returned
                     text = _result_text(c.get("content"))
                     status, summary = None, text
                     try:
@@ -229,6 +243,11 @@ def build_state(project: Path, location: Path, limit: int = 60) -> dict[str, Any
         task_ids |= older.task_ids
         planned = older.planned
     tasks = read_tasks(project)
+    running = run.running_tasks() if not run.finished else set()
+    for t in tasks:
+        # Re-dispatched without a task-file edit (a fix loop): the agent is at work again, not waiting.
+        if t["status"] == "awaiting-orchestrator" and t["id"] in running:
+            t["status"], t["note"] = "in_progress", "agent running again (report shown is from its previous pass)"
     shown = [t for t in tasks if t["id"] in task_ids] or tasks[-6:]
     lock = None
     lock_file = project / ".ueaio" / "editor.lock"
@@ -262,11 +281,14 @@ def main() -> None:
                 body, ctype = json.dumps(build_state(project, location)).encode("utf-8"), "application/json"
             else:
                 body, ctype = page.encode("utf-8"), "text/html; charset=utf-8"
-            self.send_response(200)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+            except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+                pass        # the page reloaded or closed mid-poll; nothing to do
 
         def log_message(self, *args: Any) -> None:
             pass

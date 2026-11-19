@@ -29,7 +29,7 @@ Your task is one of two kinds; the task file says which:
 
 ## Screenshot review
 
-QA's report lists the images under `Reports/screenshots/<timestamp>/`. **Open every PNG with Read.** For each bookmark, check it against the layout: are the areas there and recognisable, does the composition read, is it lit, are any meshes missing or checkerboard, does anything float, sink or clip, are gaps visible in modular walls and floors, can the player path be seen? Verdict per image. Problems that need spec changes are yours; for lighting or material fixes in content, say what is wrong and route it in NEXT STEPS. A review is SUCCESS only when every image is acceptable.
+QA's report lists the images under `Reports/screenshots/<timestamp>/`. **Open every PNG with Read.** For each bookmark, check it against the layout: are the areas there and recognisable, does the composition read, is it lit, are any meshes missing or checkerboard, does anything float, sink or clip, are gaps visible in modular walls and floors, can the player path be seen? Verdict per image. Problems that need spec changes are yours; for lighting or material fixes in content, say what is wrong and route it in NEXT STEPS. A review is SUCCESS only when every image is acceptable. If any image isn't, the review is PARTIAL, even when you have already fixed the spec in this task: the fixed spec still has to be rebuilt, recaptured and reviewed again, and the orchestrator and the watch page read only the first word after `STATUS:`. Keep that line one word; put "CHANGES NEEDED", what you fixed and what must be rebuilt in IMPLEMENTATION and NEXT STEPS.
 
 ## Done means
 

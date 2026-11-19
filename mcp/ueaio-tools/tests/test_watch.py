@@ -44,6 +44,44 @@ def test_tasks_and_slug(tmp_path):
     assert watch.project_slug(Path("D:/Dev/UEAIOPilot")).endswith("Dev-UEAIOPilot")
 
 
+def test_report_newer_than_task_shows_awaiting(tmp_path):
+    import os
+    root = project(tmp_path)
+    task = root / "Tasks" / "T-002-x.md"
+    report = root / "Reports" / "tasks" / "T-002.md"
+    report.write_text("TASK: T-002\nSTATUS: PARTIAL\n", encoding="utf-8")
+    os.utime(task, (1000, 1000))
+    os.utime(report, (2000, 2000))                     # agent finished after the task was dispatched
+    t = next(t for t in watch.read_tasks(root) if t["id"] == "T-002")
+    assert t["status"] == "awaiting-orchestrator" and t["report"] == "PARTIAL"
+    assert t["note"] == "task file still says in_progress; verifying"
+    os.utime(task, (3000, 3000))                       # orchestrator updated the task file afterwards
+    assert next(t for t in watch.read_tasks(root) if t["id"] == "T-002")["status"] == "in_progress"
+
+
+def test_redispatched_agent_shows_in_progress(tmp_path):
+    import os
+    root = project(tmp_path)
+    task = root / "Tasks" / "T-002-x.md"
+    report = root / "Reports" / "tasks" / "T-002.md"
+    report.write_text("TASK: T-002\nSTATUS: PARTIAL\n", encoding="utf-8")
+    os.utime(task, (1000, 1000))
+    os.utime(report, (2000, 2000))
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    write_jsonl(runs / "r.jsonl", [                   # fix loop: T-002 dispatched again, no task-file edit
+        assistant("a1", "Agent", {"subagent_type": "ueaio:world-builder", "description": "T-002 final review"}),
+    ])
+    t = next(t for t in watch.build_state(root, runs)["tasks"] if t["id"] == "T-002")
+    assert t["status"] == "in_progress" and "running again" in t["note"]
+    write_jsonl(runs / "r.jsonl", [                   # the agent returned: back to waiting for the orchestrator
+        assistant("a1", "Agent", {"subagent_type": "ueaio:world-builder", "description": "T-002 final review"}),
+        result("a1", "TASK: T-002 STATUS: SUCCESS"),
+    ])
+    t = next(t for t in watch.build_state(root, runs)["tasks"] if t["id"] == "T-002")
+    assert t["status"] == "awaiting-orchestrator"
+
+
 def test_stream_json_transcript(tmp_path):
     root = project(tmp_path)
     runs = tmp_path / "runs"
