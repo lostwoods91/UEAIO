@@ -76,7 +76,8 @@ The profile is the contract between UEAIO and a target Unreal project. The plugi
     "lfs": true,
     "lockContent": true                      // LFS locks for .uasset/.umap
   },
-  "assetLibraries": [                        // other UE projects whose packs are catalogued, not imported
+  "assetLibraries": [                        // other UE projects whose packs are catalogued, not imported;
+                                             // the only place a library's path is stored (the catalog keeps its name)
     { "name": "Scratch", "uproject": "D:/Dev/AssetScratch/AssetScratch.uproject" }
   ],
   "humanCheckpoints": [                      // orchestrator stops and asks

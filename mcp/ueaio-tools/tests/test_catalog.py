@@ -231,7 +231,7 @@ def test_catalog_assets_library_runs_cold_in_library(tmp_path, monkeypatch):
     assert seen == {"mode": "commandlet", "uproject": up, "root": "/Game/Village"}
     assert "in library 'Scratch'" in r["summary"] and "1 already in this project" in r["summary"]
     scan = json.loads((tmp_path / "Catalog" / "scans" / "Village.json").read_text(encoding="utf-8"))
-    assert scan["library"] == "Scratch" and scan["libraryProject"] == up.as_posix()
+    assert scan["library"] == "Scratch" and "libraryProject" not in scan
     by_name = {a["name"]: a for a in scan["assets"]}
     assert by_name["SM_House"]["inProject"] is True and by_name["SM_Well"]["inProject"] is False
     assert by_name["SM_Well"]["library"] == "Scratch" and by_name["SM_Well"]["licence"] == "FAB Standard"
@@ -358,9 +358,24 @@ def test_validate_catalog_ok_and_missing(tmp_path):
     (d / "assets.json").write_text(json.dumps({"schemaVersion": 1, "packs": [
         {"name": "Village", "root": "/Game/Village", "library": "Scratch", "source": "FAB", "licence": "FAB Standard License"}],
         "assets": [{"name": "SM_House", "type": "StaticMesh", "path": "/Game/Village/Meshes/SM_House", "pack": "Village",
-                    "library": "Scratch", "snap": 500, "bounds": [500, 500, 10], "use": "ok"}]}), encoding="utf-8")
+                    "library": "Scratch", "snap": 500, "bounds": [500, 500, 10], "use": "ok"},
+                   {"name": "SM_House", "type": "StaticMesh", "path": "/Game/Village/Old/SM_House", "pack": "Village",
+                    "library": "Scratch"}]}), encoding="utf-8")
     r = catalog.validate_catalog(p)
-    assert r["status"] == envelope.OK and "1 asset(s)" in r["summary"], r
+    assert r["status"] == envelope.OK and "2 asset(s)" in r["summary"] and not r.get("warnings"), r
+    data = json.loads((d / "assets.json").read_text(encoding="utf-8"))
+    data["packs"][0]["libraryProject"] = "D:/Old/Scratch.uproject"
+    (d / "assets.json").write_text(json.dumps(data), encoding="utf-8")
+    r = catalog.validate_catalog(p)
+    assert r["status"] == envelope.OK and "drop libraryProject" in r["warnings"][0], r
+
+
+def test_moved_library_says_where_to_fix(tmp_path):
+    up = _library(tmp_path)
+    p = _lib_project(tmp_path, up)
+    up.unlink()
+    _, error, _ = catalog.resolve_library(p, "Scratch")
+    assert "doesn't exist" in error and "assetLibraries[Scratch].uproject" in error
 
 
 def test_validate_catalog_errors(tmp_path):

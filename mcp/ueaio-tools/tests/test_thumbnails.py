@@ -48,6 +48,13 @@ def test_merge_into_scan(tmp_path):
     a = json.loads(scan.read_text(encoding="utf-8"))["assets"]
     assert a[0]["thumbnail"] == "Catalog/thumbnails/Kit/SM_Piece_01.png" and a[0]["pivot"] == "bottom-center"
     assert a[0]["boundsOrigin"] == [0, 0, 50] and "thumbnail" not in a[1]
+    cat = tmp_path / "assets.json"
+    cat.write_text(json.dumps({"schemaVersion": 1, "packs": [], "assets": [{"path": "/Game/Kit/SM_Piece_01"}]}),
+                   encoding="utf-8")
+    assert thumbnails.merge_into_catalog(cat, thumbs, "Catalog/thumbnails/Kit") == 1
+    text = cat.read_text(encoding="utf-8")
+    assert json.loads(text)["assets"][0]["pivot"] == "bottom-center"
+    assert text.splitlines()[5].startswith('{"path":"/Game/Kit/SM_Piece_01"')     # one entry per line
 
 
 def test_render_thumbnails_arguments(tmp_path):

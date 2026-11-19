@@ -23,7 +23,7 @@ The world-builder writes the spec; `editor-automation` builds it with the projec
 
 ## Modular kits
 
-- Take `bounds` (full size in cm), `pivot` and `snap` from `Catalog/assets.json`. If `snap` is missing, use the most common wall width.
+- Take `bounds` (full size in cm), `pivot` and `snap` from `Catalog/assets.json`, looking pieces up by `path` (names repeat across packs). If `snap` is missing, use the most common wall width.
 - **Pivot math.** Every mesh's bounds centre is at actor location + `boundsOrigin` (catalog, in cm). To put a piece's bounds centre at C, place the actor at C − `boundsOrigin`; to put its bottom on floor height F, the actor's z is F − (boundsOrigin.z − bounds.z / 2). This is the general rule and the only one that works for `offset-*` pivots: kits exported from Blender with world positions baked in have origins metres away from the mesh. For a `bottom-center` pivot, place the piece at the cell centre with z = floor height. For a `corner` pivot, place it at the cell's min corner, and remember that rotating it 90° swings it around that corner: add the piece's width along the new axis. When in doubt, use the pack's demo map (`query_assets`), or place one piece and check the screenshot before tiling.
 - Floors tile edge to edge: position = origin + i·snap. Walls sit on cell edges, rotated 0/90/180/270. Corners get corner pieces where the kit has them.
 - Keep floor tiles in one plane (same z). Two meshes in the same plane flicker in screenshots.

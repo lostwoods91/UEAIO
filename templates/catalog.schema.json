@@ -15,8 +15,7 @@
         "properties": {
           "name": { "type": "string", "description": "Pack name; matches the scan file name" },
           "root": { "type": "string", "description": "Content folder, e.g. /Game/MedievalVillage (the same path in the library and, once migrated, in this project; read-only here)" },
-          "library": { "type": ["string", "null"], "description": "assetLibraries name the pack lives in; null when it was added to this project directly" },
-          "libraryProject": { "type": ["string", "null"], "description": "The library's .uproject at scan time" },
+          "library": { "type": ["string", "null"], "description": "assetLibraries name the pack lives in; null when it was added to this project directly. The library's .uproject path is stored only in the profile (assetLibraries), so a moved library is one edit there" },
           "source": { "type": "string", "description": "FAB, Marketplace, Megascans, in-house, ..." },
           "licence": { "type": "string", "description": "As the human stated it at the asset-acquisition checkpoint" },
           "acquired": { "type": "string", "description": "ISO date the human added it" },
@@ -33,7 +32,7 @@
         "properties": {
           "name": { "type": "string", "examples": ["SM_House_01"] },
           "type": { "type": "string", "description": "Asset class short name", "examples": ["StaticMesh", "SkeletalMesh", "MaterialInstanceConstant", "Texture2D", "Blueprint"] },
-          "path": { "type": "string", "description": "Package path", "examples": ["/Game/MedievalVillage/Meshes/SM_House_01"] },
+          "path": { "type": "string", "description": "Package path; the asset's identity (names can repeat across folders and packs)", "examples": ["/Game/MedievalVillage/Meshes/SM_House_01"] },
           "pack": { "type": "string" },
           "library": { "type": ["string", "null"], "description": "Asset library holding the asset; null for assets added to this project directly" },
           "inProject": { "type": "boolean", "description": "Whether the package exists in this project (migrated); refresh_catalog_presence keeps it current" },

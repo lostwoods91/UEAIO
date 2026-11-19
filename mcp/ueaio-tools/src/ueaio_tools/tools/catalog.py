@@ -51,6 +51,23 @@ def catalog_file(profile: Profile) -> Path:
     return profile.state_dir("catalog") / "assets.json"
 
 
+def dump_catalog(data: dict[str, Any] | list[Any]) -> str:
+    """Catalog/assets.json text in the layout asset-integration keeps: one compact pack or asset per line,
+    so a tool updating a few fields changes only those entries' lines in git."""
+    def line(o: Any) -> str:
+        return json.dumps(o, separators=(",", ":"), ensure_ascii=False)
+    nl = "\n"
+    if isinstance(data, list):
+        return "[" + nl + ("," + nl).join(map(line, data)) + nl + "]" + nl
+    head = "".join(f"{json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}," + nl for k, v in data.items()
+                   if k not in ("packs", "assets"))
+    def block(key: str) -> str:
+        items = [line(o) for o in data.get(key) or []]
+        return f'"{key}": [' + nl + "".join(i + ("," if n < len(items) - 1 else "") + nl
+                                            for n, i in enumerate(items)) + "]"
+    return "{" + nl + head + block("packs") + "," + nl + block("assets") + nl + "}" + nl
+
+
 def load_catalog(profile: Profile) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(packs, assets) from Catalog/assets.json; both empty if there is no catalog yet."""
     f = catalog_file(profile)
@@ -74,7 +91,9 @@ def resolve_library(profile: Profile, name: str) -> tuple[Path | None, str | Non
                       "The human adds libraries to .ueaio/project.json."), []
     uproject = Path(libs[name]["uproject"])
     if not uproject.is_file():
-        return None, f"Asset library '{name}': {uproject} doesn't exist", []
+        return None, (f"Asset library '{name}': {uproject} doesn't exist. If the project moved, edit "
+                      f"assetLibraries[{name}].uproject in .ueaio/project.json (the only place a library's "
+                      "location is stored)."), []
     try:
         data = json.loads(uproject.read_text(encoding="utf-8-sig"))
     except ValueError as exc:
@@ -131,7 +150,7 @@ def catalog_assets(profile: Profile, root: str, pack: str, source: str | None = 
         a.update({"pack": pack, "source": source, "licence": licence, "library": library,
                   "inProject": True if not library else _game_file(profile, a["path"]) is not None})
     scan = {"pack": pack, "root": root.rstrip("/"), "source": source, "licence": licence,
-            "library": library, "libraryProject": library_project.as_posix() if library_project else None,
+            "library": library,
             "scanned": date.today().isoformat(), "total": result["total"], "scanned_count": result["scanned"],
             "counts": result["counts"], "assets": result["assets"]}
     out = profile.state_dir("catalog") / "scans" / f"{pack}.json"
@@ -516,6 +535,7 @@ def validate_catalog(profile: Profile) -> dict[str, Any]:
                              errors=[envelope.error(rel, exc.lineno, "JSON", exc.msg)])
     schema = json.loads(catalog_schema_path().read_text(encoding="utf-8"))
     errors: list[dict[str, Any]] = []
+    warnings: list[str] = []
     fields: Counter[str] = Counter()
     for e in sorted(jsonschema.Draft202012Validator(schema).iter_errors(data), key=lambda e: list(map(str, e.absolute_path))):
         parts = list(e.absolute_path)
@@ -533,6 +553,9 @@ def validate_catalog(profile: Profile) -> dict[str, Any]:
         pack_by_name = {p.get("name"): p for p in packs}
         libraries = {lib["name"] for lib in profile.data.get("assetLibraries") or []}
         for p in packs:
+            if "libraryProject" in p:
+                warnings.append(f"pack {p.get('name')}: drop libraryProject; a library's location lives only in the "
+                                "profile's assetLibraries")
             if p.get("library") and p["library"] not in libraries:
                 errors.append(envelope.error(rel, None, "LIBRARY",
                                              f"pack {p.get('name')}: library '{p['library']}' is not in the profile's assetLibraries"))
@@ -553,5 +576,6 @@ def validate_catalog(profile: Profile) -> dict[str, Any]:
     summary = (f"Catalog valid: {n_assets} asset(s)" if ok
                else f"Catalog has {len(errors)} problem(s)")
     return envelope.make(envelope.OK if ok else envelope.FAILED, summary, errors=errors,
+                         warnings_count=len(warnings), warnings=warnings or None,
                          schema=profile.rel(catalog_schema_path()),
                          schema_fields={k: v for k, v in fields.most_common()} or None)

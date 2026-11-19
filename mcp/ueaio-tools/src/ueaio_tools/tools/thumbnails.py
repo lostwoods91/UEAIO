@@ -4,7 +4,8 @@ A rendering editor (on an asset library project, or the target) renders one PNG 
 pack root (editor_scripts/render_thumbnails.py) into Catalog/thumbnails/<pack>/. The tool then tiles them
 into labelled contact sheets (Catalog/thumbnails/<pack>/sheets/sheet_NN.png, 16 per sheet by default) so an
 agent can look at a whole pack in a few images, and adds pivot, boundsOrigin and thumbnail to the pack's
-scan file. asset-integration reads the sheets and writes each asset's description, category and tags.
+scan file and to its entries already in Catalog/assets.json. asset-integration reads the sheets and writes
+each asset's description, category and tags.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from typing import Any
 
 from .. import envelope, runner
 from ..profile import Profile
-from .catalog import PACK_NAME, _content_roots, _package, _under, resolve_library
+from .catalog import PACK_NAME, _content_roots, _package, _under, catalog_file, dump_catalog, resolve_library
 from .content import _run_editor_script, _script_failed
 
 CELL_LABEL_H = 34
@@ -66,19 +67,37 @@ def build_sheets(thumbs: list[dict[str, Any]], folder: Path, cols: int = 4, rows
     return out
 
 
+def _merge(assets: list[dict[str, Any]], thumbs: list[dict[str, Any]], rel_folder: str) -> int:
+    by_path = {t["path"]: t for t in thumbs}
+    n = 0
+    for a in assets:
+        t = by_path.get(_package(a.get("path", "")))
+        if t:
+            a.update({"pivot": t["pivot"], "boundsOrigin": t["boundsOrigin"], "thumbnail": f"{rel_folder}/{t['file']}"})
+            n += 1
+    return n
+
+
 def merge_into_scan(scan_file: Path, thumbs: list[dict[str, Any]], rel_folder: str) -> int:
     """Add pivot, boundsOrigin and thumbnail to the scan's assets. Returns how many were updated."""
     if not scan_file.is_file():
         return 0
     scan = json.loads(scan_file.read_text(encoding="utf-8"))
-    by_path = {t["path"]: t for t in thumbs}
-    n = 0
-    for a in scan.get("assets") or []:
-        t = by_path.get(_package(a.get("path", "")))
-        if t:
-            a.update({"pivot": t["pivot"], "boundsOrigin": t["boundsOrigin"], "thumbnail": f"{rel_folder}/{t['file']}"})
-            n += 1
-    scan_file.write_text(json.dumps(scan, indent=1), encoding="utf-8")
+    n = _merge(scan.get("assets") or [], thumbs, rel_folder)
+    if n:
+        scan_file.write_text(json.dumps(scan, indent=1), encoding="utf-8")
+    return n
+
+
+def merge_into_catalog(catalog: Path, thumbs: list[dict[str, Any]], rel_folder: str) -> int:
+    """The same fields on entries already in Catalog/assets.json, keeping its one-entry-per-line layout, so
+    world-builder reads pivots from the catalog alone."""
+    if not catalog.is_file():
+        return 0
+    data = json.loads(catalog.read_text(encoding="utf-8"))
+    n = _merge(data if isinstance(data, list) else data.get("assets") or [], thumbs, rel_folder)
+    if n:
+        catalog.write_text(dump_catalog(data), encoding="utf-8")
     return n
 
 
@@ -124,6 +143,7 @@ def render_thumbnails(profile: Profile, root: str, pack: str, library: str | Non
     sheets = build_sheets(thumbs, folder, cell=size)
     rel = profile.rel(folder)
     updated = merge_into_scan(profile.state_dir("catalog") / "scans" / f"{pack}.json", thumbs, rel)
+    in_catalog = merge_into_catalog(catalog_file(profile), thumbs, rel)
     pivots: dict[str, int] = {}
     for t in thumbs:
         pivots[t["pivot"]] = pivots.get(t["pivot"], 0) + 1
@@ -137,6 +157,6 @@ def render_thumbnails(profile: Profile, root: str, pack: str, library: str | Non
                          warnings_count=len(warnings), warnings=warnings or None,
                          artifacts=[f"{rel}/sheets/{s['file']}" for s in sheets],
                          sheets=[{"sheet": f"{rel}/sheets/{s['file']}", "count": len(s["assets"])} for s in sheets],
-                         pivots=pivots, scan_updated=updated or None,
+                         pivots=pivots, scan_updated=updated or None, catalog_updated=in_catalog or None,
                          hint="Open each sheet with Read (cells are labelled with asset name, size and pivot), then write "
                               "description, category and tags per asset in Catalog/assets.json.")
