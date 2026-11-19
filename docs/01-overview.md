@@ -12,7 +12,7 @@ The system must be able to:
 - Create and modify levels through Unreal APIs.
 - Integrate assets from FAB and other sources.
 - Generate procedural content.
-- Implement AI, combat, UI and animation.
+- Implement the game's mechanics, AI, UI and animation logic.
 - Build, cook and package the project.
 - Run automated tests.
 - Diagnose failures and fix them.
@@ -42,7 +42,7 @@ UEAIO is a reusable tool, not part of any game. It ships as a Claude Code plugin
 
 | Choice | Why |
 |---|---|
-| **Few agents, split on demand** | A Claude Code subagent provides context isolation and tool restriction, not a job title. Combat, enemy AI, character and gameplay all write C++ in the same modules; they start as one agent with several skills and split only when a single context can't hold the work. |
+| **Few agents, split on demand** | A Claude Code subagent provides context isolation and tool restriction, not a job title. All runtime C++ starts in one agent with engine-level skills (GAS, C++ patterns, build, testing); the plugin ships no genre skills (no combat, enemy AI, inventory). An agent is split only on evidence that one context can't hold the work, along the target project's own module boundaries, in an ADR the human approves. |
 | **The orchestrator plans; the architect reviews** | Subagents cannot start other subagents, so planning, dispatch and integration must live in the main session. The architect becomes a read-only reviewer that checks plans and diffs against ADRs. |
 | **Tools behind an MCP server (`ueaio-tools`)** | Typed commands (`build`, `run_tests`, `run_python_in_editor`, …) give real access control, structured results, and keep huge UBT/editor logs out of agent context. |
 | **Content work is serialized** | `.uasset`/`.umap` can't be merged, and every worktree of a UE project needs its own Intermediate/Binaries and a full recompile. Parallelism is for C++, specs and scripts; content goes through one editor lock. |

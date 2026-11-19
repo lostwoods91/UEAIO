@@ -63,8 +63,8 @@ It is deliberately small, so the whole pipeline can be exercised end to end.
 | 6 | Player features |
 | 7 | Enemy features |
 | 8 | Village and dungeon from specs; FAB packs acquired by the human |
-| 10 | UI and combat feedback |
-| 11 | Packaged vertical slice |
+| 9 | UI and hit feedback |
+| 10 | Packaged vertical slice |
 
 ## Example profile excerpt
 

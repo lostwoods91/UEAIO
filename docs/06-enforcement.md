@@ -31,7 +31,7 @@ All hooks are subcommands of one standard-library script, `hooks/ueaio_hook.py`,
 
 - **LFS** for `*.uasset`, `*.umap` and other binaries; **LFS locking** on when `git.lockContent` is true: lockable files are checked out read-only, and `editor-automation` calls `checkout_content` (which runs `git lfs lock`) for packages it will modify. Without an LFS lock server (no remote) the tool only clears the read-only flag and warns. Locks are released when the human commits and unlocks.
 - **Commits**: agents never commit. The orchestrator proposes one commit per completed task (message + file list) and waits for the human when `commit` is a checkpoint.
-- **Branches/worktrees**: C++-only tasks with non-overlapping scopes may run in separate git worktrees. Each worktree needs its own build, so this is used only when the speed-up beats the extra compile (see roadmap phase 10). Content tasks always run in the main working copy behind the editor lock.
+- **Branches/worktrees**: C++-only tasks with non-overlapping scopes may run in separate git worktrees. Each worktree needs its own build, so this is used only when the speed-up beats the extra compile (see roadmap phase 9). Content tasks always run in the main working copy behind the editor lock.
 - **Shared DDC** (local or network path) is recommended so worktrees and cold editor runs don't rebuild derived data.
 
 ## What a human must still do

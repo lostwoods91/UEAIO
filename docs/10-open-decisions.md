@@ -12,5 +12,5 @@ UEAIO doesn't make these choices for a project. Each target decides them, ideall
 | UI framework | CommonUI / plain UMG / Slate | CommonUI, widget trees built in C++ | Proven in phase 2; Widget Blueprints aren't authored headlessly. |
 | World structure | World Partition / level streaming / single maps | Per project scale | Affects how `editor-automation` saves and how specs are split. |
 | Multiplayer | Single player / listen server / dedicated server | Per project | Changes testing (server target, multi-client automation) and C++ conventions (replication, authority). |
-| Parallelism | Content and C++ serialized / C++ in worktrees | Serialized until roadmap phase 10 | Worktrees each need a full build; worth it only for large C++ batches. |
+| Parallelism | Content and C++ serialized / C++ in worktrees | Serialized until roadmap phase 9 | Worktrees each need a full build; worth it only for large C++ batches. |
 | Models per agent | Opus / Sonnet / Haiku per role | As in [03](03-agents.md) | Tune per project for cost vs. quality. |

@@ -37,8 +37,7 @@ WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
 # Agents whose completion must leave a report (docs/03). Reviewers return their review instead.
 REPORTING_AGENTS = {"gameplay-cpp", "editor-automation", "build-integration", "qa-testing",
-                    "world-builder", "asset-integration", "ui-ux", "vfx-lighting",
-                    "combat", "enemy-ai", "character-animation"}
+                    "world-builder", "asset-integration", "ui-ux", "vfx-lighting"}
 ORCHESTRATOR_EXTRA_SCOPES = [".ueaio/**", "CLAUDE.md", ".claude/launch.json"]
 DISPATCH_TOOLS = {"Agent", "Task"}
 REVIEWER = "architect-reviewer"

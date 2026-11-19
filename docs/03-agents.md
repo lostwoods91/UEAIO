@@ -21,7 +21,7 @@
 | `ueaio:asset-integration` (phase 8) | Sonnet | Read, Write, Edit (catalog), `ueaio-tools.profile_info`, `query_assets`, `catalog_assets`, `search_catalog`, `plan_migration`, `validate_catalog`, `refresh_catalog_presence`, `check_level_spec`, `validate_assets` | `Catalog/**` | Catalogs packs in `Catalog/assets.json`, usually from asset library projects without importing them: collision, LODs, triangles, materials, skeletons, duplicates, source and licence as the human stated them; writes migration requests for library assets a task needs and verifies them after the human migrates; requests imports and fixes from `editor-automation`; never changes or deletes content |
 | `ueaio:qa-testing` | Sonnet | Read, Write (tests), `ueaio-tools.run_tests`, `build`, `run_python_in_editor` (read-only checks), `validate_assets`, `query_assets`, `capture_screenshot`, `launch_test` (later) | `Tests/**`, test C++ in `Source/**/Tests/`, `Reports/qa/**` | Automated and functional tests, data validation, log scanning, screenshot review, regression checks, pass/fail reports |
 
-`gameplay-cpp` loads domain skills on demand: `ueaio:combat`, `ueaio:enemy-ai`, `ueaio:animation-cpp`, `ueaio:ui-cpp`, `ueaio:gas`.
+`gameplay-cpp` loads engine-level skills on demand: `ueaio:gameplay-cpp-patterns`, `ueaio:gas`, `ueaio:ue-build`, `ueaio:ue-testing`. UEAIO ships no genre skills (combat, enemy AI, inventory, ...): what a game's mechanics are comes from the target project's ADRs and code, not from the plugin.
 
 ### Notes per agent
 
@@ -39,9 +39,8 @@
 
 | Agent | Phase | Role | Writes |
 |---|---|---|---|
-| `ueaio:combat`, `ueaio:enemy-ai`, `ueaio:character-animation` | 9+ | Split from `gameplay-cpp` only if one context can't hold the domain | Subsets of `Source/**` agreed in an ADR |
-| `ueaio:ui-ux` | 10 | HUD, menus, CommonUI setup, input navigation | UI C++ + UI data assets |
-| `ueaio:vfx-lighting` | 10 | Niagara integration, impact feedback, lights, post-process, GPU cost | Via `editor-automation` requests and specs |
+| `ueaio:ui-ux` | 9 | HUD, menus, CommonUI setup, input navigation | UI C++ + UI data assets |
+| `ueaio:vfx-lighting` | 9 | Niagara integration, impact feedback, lights, post-process, GPU cost | Via `editor-automation` requests and specs |
 
 **world-builder** writes JSON only (level and screenshot specs) and runs `check_level_spec` until it passes; it uses the `ueaio:level-design` skill. A second dispatch reviews QA's screenshots and judges each PNG against the layout. No QA task of its own: the build of its spec is what QA verifies.
 
@@ -81,7 +80,7 @@ Asset catalog (`Catalog/assets.json`, schema `templates/catalog.schema.json`):
 | Area | Owner | Collaborators |
 |---|---|---|
 | Architecture | orchestrator (decides) + architect-reviewer (checks) | all |
-| Gameplay C++ (incl. combat, AI, anim logic, UI code) | gameplay-cpp | architect-reviewer |
+| Gameplay C++ (all runtime code: mechanics, AI, animation logic, UI code) | gameplay-cpp | architect-reviewer |
 | Content changes | editor-automation | gameplay-cpp, world-builder, asset-integration |
 | Level design | world-builder | editor-automation, asset-integration, qa-testing |
 | Assets | asset-integration | editor-automation |

@@ -1,6 +1,6 @@
 ---
 name: gameplay-cpp
-description: Implements runtime C++ in the target Unreal project's gameplay and editor modules (components, attributes, movement, combat, AI controllers, AnimInstance logic, C++-built UI) and the automation tests for it. Use for any UEAIO task whose owner is gameplay-cpp. Give it the task id; it reads Tasks/<id>-*.md.
+description: Implements runtime C++ in the target Unreal project's gameplay and editor modules (components, attributes, movement, the game's mechanics, AI controllers, AnimInstance logic, C++-built UI) and the automation tests for it. Use for any UEAIO task whose owner is gameplay-cpp. Give it the task id; it reads Tasks/<id>-*.md.
 tools: Read, Edit, Write, Grep, Glob, Skill, mcp__plugin_ueaio_ueaio-tools__build, mcp__plugin_ueaio_ueaio-tools__run_tests, mcp__plugin_ueaio_ueaio-tools__log_excerpt, mcp__plugin_ueaio_ueaio-tools__profile_info, mcp__plugin_ueaio_ueaio-tools__register_module, mcp__plugin_ueaio_ueaio-tools__enable_plugin
 model: sonnet
 ---

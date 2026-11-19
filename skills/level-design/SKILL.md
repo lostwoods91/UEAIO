@@ -10,14 +10,14 @@ The world-builder writes the spec; `editor-automation` builds it with the projec
 ## Units and axes
 
 - Centimetres. X forward, Y right, Z up. `rotation` is `[pitch, yaw, roll]` in degrees; yaw 0 faces +X, yaw 90 faces +Y.
-- A mannequin is about 180 cm tall, a doorway 220–260 cm, a corridor at least 300 cm wide for melee combat with a third-person camera, a room for a fight at least 1200 × 1200 cm. The camera boom needs headroom: interior ceilings 400 cm or more.
+- A mannequin is about 180 cm tall, a doorway 220–260 cm, a corridor at least 300 cm wide for a third-person camera; if the game has melee fights, a room for one at least 1200 × 1200 cm. The camera boom needs headroom: interior ceilings 400 cm or more.
 - `/Engine/BasicShapes/Cube` is 100 cm with its pivot at the centre. `scale [40, 40, 0.2]` at `z = -10` makes a 40 m floor whose top is at z = 0.
 
 ## Layout before actors
 
 1. **Purpose and flow.** List the areas, each with its purpose (spawn, village square, market, combat zone, dungeon entrance, corridor, boss room), its rough size, and how the player gets from one to the next. Keep one clear main path. Side areas hang off it.
 2. **Sketch on a grid.** Give every area a rectangle in world coordinates (min and max X/Y). Keep areas from overlapping unless they are meant to. The player start sits at the beginning of the main path, facing it.
-3. **Combat zones.** These are open, flat floors with cover the player can walk around. Enemies stand at least 700 cm from the player start and far enough from walls for the AI to move. Use the project's enemy class from its ADRs.
+3. **Gameplay spaces the game needs** (only if its ADRs or the request call for them). Combat zones, for example, are open, flat floors with cover the player can walk around. Enemies stand at least 700 cm from the player start and far enough from walls for the AI to move. Use the project's enemy class from its ADRs.
 4. **Landmarks and sight lines.** Something tall or distinctive (a well, a tower, a lit doorway) should be visible from each area's entry, so the screenshots read.
 5. Only then write the actors, area by area, with `folder` = `<Level>/<Area>[/<Group>]`.
 
@@ -52,7 +52,7 @@ For each image, answer:
 - Missing meshes, or checkerboard/default material (the WorldGridMaterial grid) where a pack material should be?
 - Gaps or overlaps between modular pieces, flicker from coplanar meshes, pieces rotated wrong?
 - Anything floating, sunk into the floor or clipping through walls?
-- Can you see the player path? Is the combat zone open?
+- Can you see the player path? Are the gameplay spaces (a combat zone, if any) open?
 - Do the assets match each other in style and scale (a house smaller than the mannequin, a mix of two kits that clash)?
 
 Write a verdict per image: OK, or the problem with where it is and its likely cause (spec placement, lighting, missing asset, pack material).

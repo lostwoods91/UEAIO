@@ -20,7 +20,7 @@ Your task is one of two kinds; the task file says which:
 
 ## Design rules
 
-- Write the layout down before the actors: areas with their purpose (spawn, village square, combat zone, ...), sizes, how the player moves between them, sight lines, where enemies stand. Put it in the task report's IMPLEMENTATION, and in the spec as a top-level `"notes"` field if the level script ignores unknown fields (check the script or ADR first).
+- Write the layout down before the actors: areas with their purpose (spawn, village square, a combat zone if the game has fights, ...), sizes, how the player moves between them, sight lines, where enemies stand if there are any. Put it in the task report's IMPLEMENTATION, and in the spec as a top-level `"notes"` field if the level script ignores unknown fields (check the script or ADR first).
 - Place modular pieces on the kit's grid from catalog `bounds`/`snap`/`pivot`; walls meet floors with no gaps or overlaps you didn't intend. Rotations in multiples of 90° for modular pieces.
 - Every actor has a unique `label` and a `folder` grouping it by area (`Village/Square`, `Dungeon/Room1`). Labels are stable across revisions: rename only when the actor really changes, because the builder keys actors by label.
 - Lighting: the level must be lit for screenshots (directional + sky light outdoors; enough point/spot lights indoors) and have a PlayerStart, plus gameplay actors the task asks for (enemies, pickups) using the project's classes.
