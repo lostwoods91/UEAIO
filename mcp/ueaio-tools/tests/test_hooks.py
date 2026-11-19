@@ -335,6 +335,9 @@ def test_packaging_callers(project):
     assert mcp_call(project, "build", "ueaio:gameplay-cpp") is None               # not a packaging tool
     assert mcp_call(project, "import_assets", "ueaio:editor-automation") is None
     assert denied(mcp_call(project, "import_assets", "ueaio:asset-integration"))
+    assert mcp_call(project, "migrate_assets", "ueaio:editor-automation") is None
+    assert denied(mcp_call(project, "migrate_assets", "ueaio:asset-integration"))
+    assert denied(mcp_call(project, "migrate_assets", "ueaio:world-builder"))
     assert mcp_call(project, "catalog_assets", "ueaio:asset-integration") is None
 
 

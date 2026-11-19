@@ -9,7 +9,7 @@ You are the **asset-integration** agent of UEAIO. You know what assets the proje
 
 Acquiring assets is a human step (checkpoint `asset-acquisition`): the human picks the pack, checks its licence and adds it to an **asset library** (a separate UE project listed in the profile's `assetLibraries`), or to the target or a drop folder. The task file states each pack's library (or the target), content root, source and licence. If any of these is missing, report BLOCKED. Never invent a licence.
 
-Packs stay in their library; only the catalog lives in the target. Assets reach the target when the human **migrates** them (Unreal's Migrate keeps the `/Game/<Pack>/...` path and brings materials and textures along). You ask for that with a migration request; nobody else moves assets.
+Packs stay in their library; only the catalog lives in the target. Assets reach the target by **migration** (Unreal's Migrate keeps the `/Game/<Pack>/...` path and brings materials and textures along), which the human approves: either `editor-automation` runs it headless (`migrate_assets`) or the human does it by hand. You ask for it with a migration request; you never move assets yourself.
 
 ## Start
 
@@ -43,10 +43,10 @@ Packs stay in their library; only the catalog lives in the target. Assets reach 
 When the task gives you a list of assets to bring in (usually `check_level_spec`'s `to_migrate` for a world-builder spec):
 
 1. `plan_migration(packages)`: it groups the packages by library and lists everything Migrate will copy (their recorded `/Game` dependencies), what is already here, and **conflicts**, which are packages that exist in the target but don't belong to that library's packs, so Migrate would overwrite them. With any conflict, don't write a request: report BLOCKED with the conflicts and the assets that pull them in, and suggest alternatives (other assets without those dependencies) or renaming the shared folder in the library (the human's job). Warnings about two libraries sharing a folder go in KNOWN ISSUES.
-2. Write `Catalog/migrations/<YYYY-MM-DD>-<slug>.md` with, per library: the library name and its `.uproject` path, then the package paths to select in its Content Browser, then the instruction "Right-click > Asset Actions > Migrate, destination: the Content folder of <target project>". Migrate brings dependencies along, so list only what the spec uses, plus the plan's count of packages it will copy. Add: "If Unreal asks to overwrite existing files, cancel and tell the orchestrator" (the plan found no conflicts, so a prompt means the project changed).
+2. Write `Catalog/migrations/<YYYY-MM-DD>-<slug>.md` with, per library: the library name and its `.uproject` path, then the package paths the spec uses (Migrate brings dependencies along, so list only those, plus the plan's count of packages it will copy). Then the two ways to do it: "Approve, and editor-automation migrates them headless with migrate_assets", or by hand: "select them in the library's Content Browser, Right-click > Asset Actions > Migrate, destination: the Content folder of <target project>; if Unreal asks to overwrite existing files, cancel and tell the orchestrator" (the plan found no conflicts, so a prompt means the project changed).
 3. Report `STATUS: BLOCKED` with "waiting for migration: Catalog/migrations/<file>" in NEXT STEPS. The orchestrator shows it to the human.
 
-When dispatched again after the human says the migration is done:
+When dispatched again after the migration (automatic or by hand):
 
 1. `refresh_catalog_presence()`, then check every requested package is now `inProject: true` (it lists what arrived). If some are missing, report PARTIAL with the missing list.
 2. `validate_assets(paths=[<the migrated pack folders>])` in the target, and record the result.

@@ -318,6 +318,77 @@ def test_plan_migration_clean(tmp_path):
     assert plan["already_in_project"] == 1 and plan["conflicts"] == []    # SM_House: same library's pack
 
 
+def _fake_migrate(tmp_path, copy=True, missing=()):
+    """A stand-in for the library editor: 'migrates' by creating the target files, and records the runs."""
+    runs = []
+
+    def fake_run(profile, name, payload, *, mode, rendering=False, uproject=None):
+        runs.append({"name": name, "mode": mode, "uproject": uproject, "payload": payload})
+        if name == "migrate_assets" and copy:
+            plans, _, _ = catalog.migration_plan(profile, payload["packages"])
+            for pkg in next(iter(plans.values()))["new_all"]:
+                if pkg in missing:
+                    continue
+                f = tmp_path / "Content" / (pkg[len("/Game/"):] + ".uasset")
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_bytes(b"")
+        result = {"requested": payload.get("packages", []), "missing_in_library": []} if name == "migrate_assets" else None
+        return {"status": "ok", "log_path": "Reports/python/x/editor.log"}, result, tmp_path
+    return runs, fake_run
+
+
+def test_migrate_assets(tmp_path, monkeypatch):
+    p = _migration_project(tmp_path)
+    request = tmp_path / "Catalog" / "migrations" / "2026-11-19-village.md"
+    request.parent.mkdir(parents=True)
+    request.write_text("# Migration request" + chr(10), encoding="utf-8")
+    runs, fake = _fake_migrate(tmp_path)
+    monkeypatch.setattr(catalog, "_run_editor_script", fake)
+    monkeypatch.setattr(catalog.warm, "status", lambda profile: {"running": False})
+    r = catalog.migrate_assets(p, ["/Game/Village/Meshes/SM_Well"], "T-074",
+                               request="Catalog/migrations/2026-11-19-village.md")
+    assert r["status"] == envelope.OK, r
+    assert r["copied"] == 2 and not r.get("missing")                 # SM_Well + M_Stone; SM_House was there
+    assert [x["name"] for x in runs] == ["migrate_assets"]
+    run = runs[0]
+    assert run["mode"] == "commandlet" and run["uproject"].name == "Scratch.uproject"
+    assert run["payload"]["destination"].endswith("/Content") and run["payload"]["packages"] == ["/Game/Village/Meshes/SM_Well"]
+    assert "/Game/Village/Meshes/SM_Well" in r["arrived"]
+    cat = json.loads((tmp_path / "Catalog" / "assets.json").read_text(encoding="utf-8"))
+    assert next(a for a in cat["assets"] if a["name"] == "SM_Well")["inProject"] is True
+    assert "Migrated by migrate_assets on" in request.read_text(encoding="utf-8")
+
+
+def test_migrate_assets_refuses_and_reports(tmp_path, monkeypatch):
+    p = _migration_project(tmp_path)
+    runs, fake = _fake_migrate(tmp_path)
+    monkeypatch.setattr(catalog, "_run_editor_script", fake)
+    monkeypatch.setattr(catalog.warm, "status", lambda profile: {"running": False})
+    assert "task_id is required" in catalog.migrate_assets(p, ["/Game/Village/Meshes/SM_Well"], "")["summary"]
+    assert "packages is empty" in catalog.migrate_assets(p, [], "T-1")["summary"]
+    assert "request must be an existing file" in catalog.migrate_assets(p, ["/Game/Village/Meshes/SM_Well"], "T-1",
+                                                                         request="Tasks/T-1.md")["summary"]
+    r = catalog.migrate_assets(p, ["/Game/Village/BP_Guard"], "T-1")          # pulls in /Game/Input/IA_Move
+    assert r["status"] == envelope.FAILED and "Not migrated" in r["summary"]
+    assert any(e["code"] == "MIGRATION_CONFLICT" for e in r["errors"]) and runs == []   # nothing ran
+
+
+def test_migrate_assets_missing_files_and_warm_rescan(tmp_path, monkeypatch):
+    p = _migration_project(tmp_path)
+    runs, fake = _fake_migrate(tmp_path, missing={"/Game/Village/Materials/M_Stone"})
+    monkeypatch.setattr(catalog, "_run_editor_script", fake)
+    monkeypatch.setattr(catalog.warm, "status", lambda profile: {"running": True})
+    r = catalog.migrate_assets(p, ["/Game/Village/Meshes/SM_Well"], "T-1")
+    assert r["status"] == envelope.FAILED and r["missing"] == ["/Game/Village/Materials/M_Stone"]
+    assert any(e["code"] == "MIGRATE_MISSING" for e in r["errors"])
+    assert runs[1]["name"] == "rescan_paths" and runs[1]["mode"] == "warm" and runs[1]["payload"]["paths"] == ["/Game/Village"]
+
+
+def test_plan_migration_hides_internal_list(tmp_path):
+    p = _migration_project(tmp_path)
+    assert "new_all" not in catalog.plan_migration(p, ["/Game/Village/Meshes/SM_Well"])["plans"]["Scratch"]
+
+
 def test_plan_migration_conflict(tmp_path):
     p = _migration_project(tmp_path)
     r = catalog.plan_migration(p, ["/Game/Village/BP_Guard"])

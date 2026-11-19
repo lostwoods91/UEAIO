@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import time
 from pathlib import Path
 
@@ -236,8 +237,42 @@ def test_catalog_from_asset_library(profile, tmp_path):
         assert mesh["triangles"] == 12 and mesh["inProject"] is False and mesh["library"] == "TestLib", mesh
         assert isinstance(mesh.get("dependencies"), list), mesh           # /Game closure recorded for migration plans
         assert not (profile.root / "Content" / "LibKit").exists()
+        _migrate_from_library(lib_profile, scan)
     finally:
         (profile.state_dir("catalog") / "scans" / "LibKit.json").unlink(missing_ok=True)
+
+
+def _migrate_from_library(profile, scan):
+    """migrate_assets end to end: put the scanned cube in the catalog, migrate it headless from the library,
+    check the mesh and its dependencies are files in the target and inProject flips. Restores the catalog and
+    removes the migrated folder afterwards."""
+    cat_file = content_catalog.catalog_file(profile)
+    backup = cat_file.read_bytes() if cat_file.is_file() else None
+    target = profile.root / "Content" / "LibKit"
+    try:
+        data = json.loads(backup) if backup else {"schemaVersion": 1, "packs": [], "assets": []}
+        data["assets"] += [{**a, "pack": "LibKit"} for a in scan["assets"] if a["type"] == "StaticMesh"]
+        cat_file.parent.mkdir(parents=True, exist_ok=True)
+        cat_file.write_text(content_catalog.dump_catalog(data), encoding="utf-8")
+        mesh = next(a for a in scan["assets"] if a["type"] == "StaticMesh")
+        r = content_catalog.migrate_assets(profile, [mesh["path"]], "T-TEST-MIGRATE")
+        assert r["status"] == "ok" and r["copied"] >= 1 and not r.get("missing"), r
+        assert (target / (content_catalog._package(mesh["path"])[len("/Game/LibKit/"):] + ".uasset")).is_file()
+        for dep in mesh.get("dependencies") or []:
+            assert content_catalog._game_file(profile, dep) is not None, dep
+        after = json.loads(cat_file.read_text(encoding="utf-8"))
+        assert next(a for a in after["assets"] if a["path"] == mesh["path"])["inProject"] is True
+        v = content.validate_assets(profile, paths=["/Game/LibKit"])
+        assert v["status"] == "ok", v
+    finally:
+        lock.release(profile, "T-TEST-MIGRATE")
+        if backup is None:
+            cat_file.unlink(missing_ok=True)
+        else:
+            cat_file.write_bytes(backup)
+        warm.stop(profile)          # let go of the migrated files before deleting them
+        if target.is_dir():
+            shutil.rmtree(target)
 
 
 def test_build_stops_warm_editor(profile):

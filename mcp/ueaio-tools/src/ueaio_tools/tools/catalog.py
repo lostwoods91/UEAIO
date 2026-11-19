@@ -11,6 +11,9 @@ refresh_catalog_presence.
 - plan_migration lists what Unreal's Migrate would copy for a set of library assets (their recorded /Game
   dependency closure) and flags packages that already exist in the target outside the same library's packs:
   Migrate would overwrite them (shared template folders such as /Game/Input or /Game/Characters).
+- migrate_assets runs Unreal's Migrate headless in the library project (editor_scripts/migrate_assets.py,
+  IAssetTools::MigratePackages without prompts) for assets the human approved, then checks every planned
+  package arrived and refreshes inProject. It refuses anything plan_migration flags.
 - import_assets imports FBX/glTF/OBJ/textures from a folder into a content folder (editor lock, saves).
 - check_level_spec checks a level spec (pilot ADR-0004 format) without the editor: shape, duplicate
   labels, and that every mesh/class exists and every /Game mesh is in the catalog.
@@ -25,7 +28,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from .. import envelope
+from .. import envelope, warm
 from ..profile import Profile, plugin_root
 from .content import _content_roots, _run_editor_script, _script_failed
 from .python import check_lock, default_mode
@@ -553,7 +556,8 @@ def migration_plan(profile: Profile, packages: list[str]) -> tuple[dict[str, Any
                                              "project and isn't part of a pack catalogued from that library"))
         plans[lib] = {"assets": sorted(wanted[lib]), "copies": len(copies[lib]),
                       "new": new[:MAX_LISTED], "new_count": len(new), "new_truncated": max(0, len(new) - MAX_LISTED) or None,
-                      "already_in_project": len(already), "conflicts": conflicts}
+                      "already_in_project": len(already), "conflicts": conflicts,
+                      "new_all": new}       # internal: migrate_assets checks each one; plan_migration drops it
     return plans, errors, warnings
 
 
@@ -561,6 +565,7 @@ def plan_migration(profile: Profile, packages: list[str]) -> dict[str, Any]:
     if not packages:
         return envelope.make(envelope.FAILED, "packages is empty: pass the package paths to migrate")
     plans, errors, warnings = migration_plan(profile, packages)
+    plans = {lib: {k: v for k, v in p.items() if k != "new_all"} for lib, p in plans.items()}
     conflicts = sum(len(p["conflicts"]) for p in plans.values())
     total = sum(p["copies"] for p in plans.values())
     ok = not errors
@@ -575,6 +580,82 @@ def plan_migration(profile: Profile, packages: list[str]) -> dict[str, Any]:
                          hint=None if not conflicts else
                          "Don't migrate as is. Pick assets without these dependencies, or have the conflicting packages "
                          "renamed in the library first; never let Migrate overwrite project assets.")
+
+
+def migrate_assets(profile: Profile, packages: list[str], task_id: str, request: str | None = None) -> dict[str, Any]:
+    """Migrate catalogued library assets (and their dependencies) into the target, as the human approved."""
+    if not task_id:
+        return envelope.make(envelope.FAILED, "task_id is required: migrating writes content and takes the editor lock.")
+    if not packages:
+        return envelope.make(envelope.FAILED, "packages is empty: pass the package paths to migrate (check_level_spec's "
+                                              "to_migrate, or the migration request's list)")
+    request_file = None
+    if request:
+        try:
+            request_file = profile.resolve_in_project(request)
+        except ValueError as exc:
+            return envelope.make(envelope.FAILED, str(exc))
+        migrations = profile.state_dir("catalog") / "migrations"
+        if request_file.parent != migrations or not request_file.is_file():
+            return envelope.make(envelope.FAILED, f"request must be an existing file in {profile.rel(migrations)}: {request}")
+    plans, errors, warnings = migration_plan(profile, packages)
+    if errors:
+        return envelope.make(envelope.FAILED, f"Not migrated: the migration plan has {len(errors)} problem(s)",
+                             errors=errors, warnings_count=len(warnings), warnings=warnings or None,
+                             hint="Nothing was copied. Conflicts are never migrated: pick other assets, or have the "
+                                  "conflicting folder renamed in the library first.")
+    if (locked := check_lock(profile, task_id)) is not None:
+        return locked
+
+    destination = (profile.uproject.parent / "Content").as_posix()
+    runs, run_errors, logs = {}, [], []
+    for lib, plan in plans.items():
+        uproject, error, lib_warnings = resolve_library(profile, lib)
+        warnings.extend(lib_warnings)
+        if error:
+            run_errors.append(envelope.error(None, None, "LIBRARY", error))
+            continue
+        env, result, run_dir = _run_editor_script(profile, "migrate_assets",
+                                                  {"packages": plan["assets"], "destination": destination},
+                                                  mode="commandlet", uproject=uproject)
+        if env.get("log_path"):
+            logs.append(env["log_path"])
+        if result is None:
+            failed = _script_failed(env, f"migrate_assets in {lib}")
+            run_errors.extend(failed.get("errors") or [envelope.error(None, None, "MIGRATE", failed["summary"])])
+            continue
+        for pkg in result.get("missing_in_library") or []:
+            run_errors.append(envelope.error(None, None, "MIGRATE_SOURCE", f"{pkg} isn't in library '{lib}' any more"))
+        runs[lib] = plan
+
+    # Check on disk: every package the plan said Migrate copies must now be in the target.
+    copied, missing = [], []
+    for lib, plan in runs.items():
+        for pkg in plan["new_all"]:
+            (copied if _game_file(profile, pkg) is not None else missing).append(pkg)
+    for pkg in missing:
+        run_errors.append(envelope.error(None, None, "MIGRATE_MISSING", f"{pkg} was planned but isn't in this project after the migration"))
+
+    presence = refresh_catalog_presence(profile)
+    rescan = None
+    if copied and warm.status(profile).get("running"):
+        roots = sorted({"/".join(p.split("/")[:3]) for p in copied})
+        env, result, _ = _run_editor_script(profile, "rescan_paths", {"paths": roots}, mode="warm")
+        rescan = result["assets"] if result else f"warm editor rescan failed: {env.get('summary')}"
+    ok = not run_errors and bool(runs)
+    if ok and request_file is not None:
+        with request_file.open("a", encoding="utf-8") as f:
+            f.write(f"\nMigrated by migrate_assets on {date.today().isoformat()} ({task_id}): "
+                    f"{len(copied)} package(s) present in this project.\n")
+    summary = (f"Migrated {len(packages)} asset(s) from {', '.join(runs)}: {len(copied)} package(s) now in this project"
+               if ok else f"Migration incomplete: {len(missing)} planned package(s) missing, {len(run_errors)} problem(s)")
+    return envelope.make(envelope.OK if ok else envelope.FAILED, summary, errors=run_errors,
+                         warnings_count=len(warnings), warnings=warnings or None, log_path=logs[0] if logs else None,
+                         artifacts=logs + ([profile.rel(request_file)] if ok and request_file else []),
+                         copied=len(copied), missing=missing[:MAX_LISTED] or None,
+                         arrived=presence.get("arrived"), rescanned=rescan,
+                         hint="Run validate_assets on the migrated pack folders; asset-integration then verifies the "
+                              "migration (refresh_catalog_presence, check_level_spec)." if ok else None)
 
 
 # ---------------------------------------------------------------------------------- validation

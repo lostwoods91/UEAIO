@@ -7,7 +7,7 @@ Hooks:
   block-binary-assets   PreToolUse  Write/Edit/MultiEdit/NotebookEdit/Bash/PowerShell
   enforce-write-scope   PreToolUse  Write/Edit/MultiEdit/NotebookEdit
   restrict-engine-calls PreToolUse  Bash/PowerShell
-  restrict-packaging    PreToolUse  ueaio-tools package / launch_test / run_packaged_tests / import_assets
+  restrict-packaging    PreToolUse  ueaio-tools package / launch_test / run_packaged_tests / import_assets / migrate_assets
                                     (tools only certain agents may call; the name predates import_assets)
   guard-editor-python   PreToolUse  ueaio-tools run_python_in_editor (no direct file writes or processes)
   protect-profile       PreToolUse  Write/Edit/MultiEdit on .ueaio/project.json (writeScopes, humanCheckpoints)
@@ -183,6 +183,7 @@ PACKAGING_CALLERS = {
     "launch_test": {"build-integration"},
     "run_packaged_tests": {"build-integration", "qa-testing"},
     "import_assets": {"editor-automation"},
+    "migrate_assets": {"editor-automation"},
 }
 
 

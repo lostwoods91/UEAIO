@@ -39,6 +39,7 @@ TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "checkout_content": checkout.checkout_content,
     "catalog_assets": catalog.catalog_assets,
     "import_assets": catalog.import_assets,
+    "migrate_assets": catalog.migrate_assets,
     "check_level_spec": catalog.check_level_spec,
     "search_catalog": catalog.search_catalog,
     "refresh_catalog_presence": catalog.refresh_catalog_presence,

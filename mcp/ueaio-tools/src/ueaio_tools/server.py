@@ -163,6 +163,19 @@ async def plan_migration(packages: list[str]) -> dict[str, Any]:
 
 
 @server.tool()
+async def migrate_assets(packages: list[str], task_id: str, request: str | None = None) -> dict[str, Any]:
+    """Migrate catalogued asset-library assets into this project, as Unreal's Migrate does (same /Game paths,
+    dependencies included), headless: a cold commandlet on each library project calls
+    IAssetTools::MigratePackages without prompts. Only for a migration the human approved at the
+    asset-migration checkpoint. Refuses (copying nothing) when plan_migration reports a conflict or an
+    uncatalogued asset; never overwrites project assets. Takes the editor lock for task_id. Afterwards checks
+    every planned package is on disk, refreshes inProject in the catalog, rescans the warm editor if it runs,
+    and notes the result in the migration request file when `request` names it (Catalog/migrations/<file>.md).
+    """
+    return await _with_profile(_catalog.migrate_assets, packages, task_id, request)
+
+
+@server.tool()
 async def render_thumbnails(root: str, pack: str, library: str | None = None, size: int = 256,
                             limit: int = 600, exposure_bias: float = 0.0) -> dict[str, Any]:
     """Render one image per static mesh under a pack root (in the asset library project when `library` is
