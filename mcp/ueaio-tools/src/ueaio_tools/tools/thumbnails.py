@@ -1,6 +1,6 @@
 """render_thumbnails (roadmap phase 8): see catalogued meshes, not only their names and sizes.
 
-A rendering editor (on an asset library project, or the target) renders one PNG per static mesh under a
+A rendering editor (on an asset library project, or the target) renders one PNG per static or skeletal mesh under a
 pack root (editor_scripts/render_thumbnails.py) into Catalog/thumbnails/<pack>/. The tool then tiles them
 into labelled contact sheets (Catalog/thumbnails/<pack>/sheets/sheet_NN.png, 16 per sheet by default) so an
 agent can look at a whole pack in a few images, and adds pivot, boundsOrigin and thumbnail to the pack's
@@ -138,7 +138,7 @@ def render_thumbnails(profile: Profile, root: str, pack: str, library: str | Non
         return _script_failed(env, "render_thumbnails")
     thumbs = result["thumbs"]
     if not thumbs:
-        return envelope.make(envelope.FAILED, f"No static meshes rendered under {root}",
+        return envelope.make(envelope.FAILED, f"No static or skeletal meshes rendered under {root} (animations, materials and Blueprints get no thumbnail)",
                              errors=[envelope.error(f["path"], None, "RENDER", f["error"]) for f in result["failed"]])
     sheets = build_sheets(thumbs, folder, cell=size)
     rel = profile.rel(folder)

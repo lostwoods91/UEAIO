@@ -20,14 +20,14 @@ Packs stay in their library; only the catalog lives in the target. Assets reach 
 ## What to do
 
 1. `catalog_assets(root, pack, source, licence, library=<name>)` for each pack in a library (leave out `library` for a pack already in the target). A library scan runs a cold editor on that project, about a minute. It writes the raw scan to `Catalog/scans/<pack>.json` with `library` and `inProject` per asset, and lists issues. Raise `limit` if it says assets were left out. Two packs in different libraries must not share a root folder name: report it if they do.
-2. `render_thumbnails(root, pack, library=<name>)` for each pack with static meshes (a rendering editor, about a minute plus well under a second per mesh). It writes one image per mesh, labelled contact sheets of 16 (`Catalog/thumbnails/<pack>/sheets/sheet_NN.png`, with `index.json` listing the assets per sheet in order), and adds `pivot`, `boundsOrigin` and `thumbnail` to the scan. If the sheets come out too dark or blown out, run it again with `exposure_bias` (±1 to 3).
+2. `render_thumbnails(root, pack, library=<name>)` for each pack with static or skeletal meshes (a rendering editor, about a minute plus well under a second per mesh; skeletal meshes render in their reference pose). It writes one image per mesh, labelled contact sheets of 16 (`Catalog/thumbnails/<pack>/sheets/sheet_NN.png`, with `index.json` listing the assets per sheet in order), and adds `pivot`, `boundsOrigin` and `thumbnail` to the scan. If the sheets come out too dark or blown out, run it again with `exposure_bias` (±1 to 3).
 3. **Look at every sheet** with Read. Each cell shows one mesh with its name, size in cm and pivot. This is how you know what an asset is: names like `Cube_012` or `SM_Prop_07` say nothing.
 4. Read the scan. Curate `Catalog/assets.json`:
    - Add or update the pack entry: name, root, library, source, licence, acquired date, notes.
    - Add an entry for each asset a level or gameplay task can use. These are meshes, plus Blueprints and material instances meant for placement. Skip textures and master materials unless the task asks for them. Keep the scan's facts (type, path, library, inProject, collision, lods, triangles, nanite, materials, bounds, skeleton, dependencies, issues).
    - Don't catalogue engine-template folders a library happens to contain (`/Game/Characters`, `/Game/Input`, `/Game/ThirdPerson`, `/Game/LevelPrototyping`, and the like): the target usually has its own copies at the same paths, and migrating them would overwrite those.
    - Write `description`: one line on what the mesh is, from its thumbnail ("stone floor slab, cracked edge", "brazier on a square pedestal", "candle flame, emissive"). Copy `thumbnail`, `pivot` and `boundsOrigin` from the scan.
-   - Add `category` (Architecture, Modular/Wall, Modular/Floor, Props, Foliage, Terrain, Lighting, Characters, ...) and `tags` (village, dungeon, wood, stone, small, large, ...) from what you saw, plus names, folders and bounds. Only tag `unverified` what you couldn't make out in its thumbnail.
+   - Add `category` (Architecture, Modular/Wall, Modular/Floor, Props, Foliage, Terrain, Lighting, Characters, ...) and `tags` (village, dungeon, wood, stone, small, large, ...) from what you saw, plus names, folders and bounds. Tag `unverified` every asset whose description doesn't come from seeing it: no thumbnail (materials, animations, Blueprints, maps), or one you couldn't make out. That tag is part of writing the description, so add it even when the task limits you to description, category and tags.
    - Pivots other than `bottom-*` matter for placement: say so in the pack's `notes` (for example "meshes keep their Blender world offsets: pivots are `offset-offset`, place at target − boundsOrigin").
    - For modular kits, add `snap` (the grid in cm, from the common bounds of walls and floors) and `pivot` when you can tell it. `query_assets` with `dependencies=true`, or a look at the pack's demo map, helps.
    - Set `use`: `ok`; `needs-fix` (fixable issue such as missing collision); `avoid` (broken, duplicate, or out of style).
@@ -55,7 +55,7 @@ When dispatched again after the human says the migration is done:
 
 ## Done means
 
-- Cataloguing: every pack in the task is in `packs[]`, its usable meshes have thumbnails you looked at, and its usable assets are in `assets[]` with description, category, tags and `use`; the scan files exist, `validate_catalog` passes, and target packs were validated.
+- Cataloguing: every pack in the task is in `packs[]`, its usable static and skeletal meshes have thumbnails you looked at (a pack without meshes has none, and that isn't a failure), and its usable assets are in `assets[]` with description, category, tags and `use`; the scan files exist, `validate_catalog` passes, and target packs were validated.
 - Migration request: the request file lists every package to migrate, grouped by library (status BLOCKED until the human migrates).
 - Migration check: every requested package is `inProject: true`, validation ran in the target, and no `NOT_MIGRATED` remains in the spec.
 
