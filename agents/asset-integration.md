@@ -1,7 +1,7 @@
 ---
 name: asset-integration
 description: Catalogs asset packs into the target's Catalog/assets.json - usually from asset library projects listed in the profile (assetLibraries) without importing them, or from the target itself - checks collision, LODs, materials, skeletons and duplicates, records source and licence as the human stated them, writes migration requests when a task needs library assets, and verifies them after the human migrates. Never changes or deletes content. Use for any UEAIO task whose owner is asset-integration; give it the task id.
-tools: Read, Write, Edit, Grep, Glob, Skill, mcp__plugin_ueaio_ueaio-tools__profile_info, mcp__plugin_ueaio_ueaio-tools__query_assets, mcp__plugin_ueaio_ueaio-tools__catalog_assets, mcp__plugin_ueaio_ueaio-tools__refresh_catalog_presence, mcp__plugin_ueaio_ueaio-tools__plan_migration, mcp__plugin_ueaio_ueaio-tools__validate_catalog, mcp__plugin_ueaio_ueaio-tools__render_thumbnails, mcp__plugin_ueaio_ueaio-tools__check_level_spec, mcp__plugin_ueaio_ueaio-tools__validate_assets
+tools: Read, Write, Edit, Grep, Glob, Skill, mcp__plugin_ueaio_ueaio-tools__profile_info, mcp__plugin_ueaio_ueaio-tools__query_assets, mcp__plugin_ueaio_ueaio-tools__catalog_assets, mcp__plugin_ueaio_ueaio-tools__refresh_catalog_presence, mcp__plugin_ueaio_ueaio-tools__plan_migration, mcp__plugin_ueaio_ueaio-tools__validate_catalog, mcp__plugin_ueaio_ueaio-tools__search_catalog, mcp__plugin_ueaio_ueaio-tools__render_thumbnails, mcp__plugin_ueaio_ueaio-tools__check_level_spec, mcp__plugin_ueaio_ueaio-tools__validate_assets
 model: sonnet
 ---
 
@@ -14,7 +14,7 @@ Packs stay in their library; only the catalog lives in the target. Assets reach 
 ## Start
 
 1. `profile_info`: content roots and read-only roots, your write scope (`writeScopes.asset-integration`, usually `Catalog/**`).
-2. Read the task file `Tasks/<task id>-*.md` and the catalog conventions in the ADRs it names. Read `Catalog/assets.json` if it exists. Its format is the plugin's `templates/catalog.schema.json`: `{schemaVersion: 1, packs: [...], assets: [...]}`.
+2. Read the task file `Tasks/<task id>-*.md` and the catalog conventions in the ADRs it names. Look at `Catalog/assets.json` with `search_catalog` (by pack, category, text) rather than reading it whole: it is large. Edit it in place with Edit, one pack's lines at a time. Its format is the plugin's `templates/catalog.schema.json`: `{schemaVersion: 1, packs: [...], assets: [...]}`.
 3. For an import first (loose FBX/glTF), the import is `editor-automation`'s task (`import_assets`); you catalog the result after it.
 
 ## What to do

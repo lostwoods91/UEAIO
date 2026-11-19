@@ -52,7 +52,7 @@ def test_spec_ok_with_catalogued_meshes(tmp_path):
     ]
     r = catalog.check_level_spec(p, _spec(tmp_path, actors))
     assert r["status"] == envelope.OK, r
-    assert r["actors"] == 5 and r["meshes"]["/Game/Village/Meshes/SM_House"] == 1
+    assert r["actors"] == 5 and r["distinct_meshes"] == 2
     assert r["warnings_count"] == 0, r
 
 
@@ -253,7 +253,8 @@ def test_spec_not_migrated(tmp_path):
     ]
     r = catalog.check_level_spec(p, _spec(tmp_path, actors))
     assert r["status"] == envelope.FAILED
-    assert [e["code"] for e in r["errors"]] == ["NOT_MIGRATED", "NOT_MIGRATED"], r["errors"]
+    assert [e["code"] for e in r["errors"]] == ["NOT_MIGRATED"], r["errors"]     # one per library
+    assert "2 catalogued asset(s)" in r["errors"][0]["message"] and "'Scratch'" in r["errors"][0]["message"]
     assert r["to_migrate"] == {"Scratch": ["/Game/Village/BP_Torch", "/Game/Village/Meshes/SM_Well"]}
     assert "2 asset(s) to migrate from Scratch" in r["summary"]
 
@@ -343,8 +344,51 @@ def test_spec_reports_migration_conflict(tmp_path):
     ]
     r = catalog.check_level_spec(p, _spec(tmp_path, actors))
     codes = [e["code"] for e in r["errors"]]
-    assert codes.count("NOT_MIGRATED") == 2 and codes.count("MIGRATION_CONFLICT") == 1, r["errors"]
+    assert codes.count("NOT_MIGRATED") == 1 and codes.count("MIGRATION_CONFLICT") == 1, r["errors"]
     assert r["migration"]["Scratch"]["conflicts"] == ["/Game/Input/IA_Move"]
+    assert set(r["migration"]["Scratch"]) == {"copies", "new", "already_in_project", "conflicts"}   # totals only
+
+
+# ------------------------------------------------------------------------------------ search_catalog
+
+SEARCH_ASSETS = [
+    {"name": "SM_Wall_A", "type": "StaticMesh", "path": "/Game/Kit/SM_Wall_A.SM_Wall_A", "pack": "Kit", "category": "Modular/Wall",
+     "tags": ["stone", "dungeon"], "description": "stone wall panel, 4 m", "bounds": [400, 20, 300], "pivot": "bottom-center",
+     "inProject": False, "licence": "FAB Standard License", "materials": ["/Game/Kit/M_Stone"]},
+    {"name": "SM_Floor_A", "type": "StaticMesh", "path": "/Game/Kit/SM_Floor_A", "pack": "Kit", "category": "Modular/Floor",
+     "tags": ["stone"], "description": "cracked stone floor tile", "bounds": [400, 400, 20], "inProject": True},
+    {"name": "SM_Barrel", "type": "StaticMesh", "path": "/Game/Town/SM_Barrel", "pack": "Town", "category": "Props",
+     "tags": ["wood"], "description": "wooden barrel"},
+]
+
+
+def test_search_catalog_filters(tmp_path):
+    p = _project(tmp_path)
+    _catalog(tmp_path, SEARCH_ASSETS)
+    r = catalog.search_catalog(p, pack="Kit")
+    assert r["status"] == envelope.OK and r["total"] == 2
+    assert r["categories"] == {"Modular/Wall": 1, "Modular/Floor": 1}
+    wall = r["rows"][0]
+    assert wall["path"] == "/Game/Kit/SM_Wall_A" and wall["bounds"] == [400, 20, 300]
+    assert "licence" not in wall and "materials" not in wall and "tags" not in wall     # short rows
+    assert [x["path"] for x in catalog.search_catalog(p, category="Modular")["rows"]] ==         ["/Game/Kit/SM_Wall_A", "/Game/Kit/SM_Floor_A"]                                  # parent category
+    assert catalog.search_catalog(p, tags=["stone", "dungeon"])["total"] == 1
+    assert catalog.search_catalog(p, text="stone tile")["rows"][0]["path"] == "/Game/Kit/SM_Floor_A"
+    assert catalog.search_catalog(p, in_project=False, pack="Kit")["total"] == 1
+    r = catalog.search_catalog(p, text="barrel", fields=["tags"])
+    assert r["rows"] == [{"path": "/Game/Town/SM_Barrel", "tags": ["wood"]}] and r["packs"] == ["Kit", "Town"]
+    assert "packs" not in catalog.search_catalog(p, pack="Kit") or catalog.search_catalog(p, pack="Kit")["packs"] is None
+
+
+def test_search_catalog_paging_and_errors(tmp_path):
+    p = _project(tmp_path)
+    assert "No catalog yet" in catalog.search_catalog(p)["summary"]
+    _catalog(tmp_path, SEARCH_ASSETS)
+    r = catalog.search_catalog(p, limit=2)
+    assert len(r["rows"]) == 2 and r["total"] == 3 and "next offset=2" in r["summary"]
+    assert catalog.search_catalog(p, offset=2)["rows"][0]["path"] == "/Game/Town/SM_Barrel"
+    assert "Unknown field" in catalog.search_catalog(p, fields=["licence"])["summary"]
+    assert catalog.search_catalog(p, text="castle")["hint"]
 
 
 # ---------------------------------------------------------------------------------- validate_catalog

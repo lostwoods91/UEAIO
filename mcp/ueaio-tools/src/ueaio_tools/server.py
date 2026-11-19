@@ -202,12 +202,28 @@ async def import_assets(source_dir: str, dest_path: str, task_id: str, replace: 
 
 
 @server.tool()
+async def search_catalog(pack: str | None = None, category: str | None = None, tags: list[str] | None = None,
+                         text: str | None = None, type: str | None = None, in_project: bool | None = None,
+                         fields: list[str] | None = None, limit: int = 60, offset: int = 0) -> dict[str, Any]:
+    """Find assets in Catalog/assets.json without reading the file (it is large). Filters combine: pack
+    (exact), category (exact or a parent, e.g. "Props" matches "Props/Wall"), tags (all must match), text
+    (every word must appear in name, path, description or tags), type (StaticMesh, Blueprint, ...),
+    in_project (migrated or not). Returns short rows (default fields: path, description, category, bounds,
+    pivot, boundsOrigin, snap, inProject, use; add "tags", "type", "collision" or "thumbnail" via fields),
+    the category counts of all matches, and paging (limit up to 200, offset). Start broad (pack only) to see
+    the categories, then narrow."""
+    return await _with_profile(_catalog.search_catalog, pack, category, tags, text, type, in_project, fields,
+                               limit, offset)
+
+
+@server.tool()
 async def check_level_spec(spec_path: str) -> dict[str, Any]:
     """Check a level spec (Specs/levels/<name>.json) without the editor: map path, actors with label, class
     and location, unique labels, every /Game mesh and Blueprint exists, and every /Game mesh is in
-    Catalog/assets.json. Catalogued assets that are still only in an asset library give NOT_MIGRATED errors,
-    listed per library in `to_migrate`. Warns about no lights, no PlayerStart and meshes without collision.
-    Run it before handing a spec to editor-automation.
+    Catalog/assets.json. Catalogued assets that are still only in an asset library give one NOT_MIGRATED
+    error per library; the packages are listed once, per library, in `to_migrate`, and `migration` has the
+    totals Migrate would copy (plan_migration lists them). Warns about no lights, no PlayerStart and meshes
+    without collision. Run it before handing a spec to editor-automation.
     """
     return await _with_profile(_catalog.check_level_spec, spec_path)
 

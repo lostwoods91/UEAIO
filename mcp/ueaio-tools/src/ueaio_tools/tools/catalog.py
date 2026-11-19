@@ -284,10 +284,9 @@ def check_level_spec(profile: Profile, spec_path: str) -> dict[str, Any]:
     to_migrate: dict[str, set[str]] = {}
 
     def not_migrated(where: str, package: str) -> None:
+        # One NOT_MIGRATED error per library (added after the loop); the packages are listed once, in to_migrate.
         library = catalogued[package].get("library") or "unknown library"
-        if package not in to_migrate.setdefault(library, set()):
-            err("NOT_MIGRATED", f"{where}: {package} is catalogued in asset library '{library}' but not migrated into this project")
-        to_migrate[library].add(package)
+        to_migrate.setdefault(library, set()).add(package)
     classes_seen: set[str] = set()
 
     for i, actor in enumerate(actors):
@@ -352,11 +351,18 @@ def check_level_spec(profile: Profile, spec_path: str) -> dict[str, Any]:
     if not catalog:
         warnings.append(f"no catalog yet ({profile.rel(catalog_file(profile))}); /Game meshes were checked for existence only")
 
+    for library, packages in sorted(to_migrate.items()):
+        err("NOT_MIGRATED", f"{len(packages)} catalogued asset(s) the spec uses are still only in asset library "
+                            f"'{library}' (listed in to_migrate[{library!r}]); the human migrates them before the build")
+
     migration = None
     if to_migrate:
-        migration, m_errors, m_warnings = migration_plan(profile, sorted(p for v in to_migrate.values() for p in v))
+        plans, m_errors, m_warnings = migration_plan(profile, sorted(p for v in to_migrate.values() for p in v))
         errors.extend(e for e in m_errors if e["code"] == "MIGRATION_CONFLICT")
         warnings.extend(m_warnings)
+        # Totals only: to_migrate already lists the assets, and plan_migration gives the package list.
+        migration = {lib: {"copies": p["copies"], "new": p["new_count"], "already_in_project": p["already_in_project"],
+                           "conflicts": p["conflicts"]} for lib, p in plans.items()}
 
     ok = not errors
     pending = sum(len(v) for v in to_migrate.values())
@@ -369,8 +375,71 @@ def check_level_spec(profile: Profile, spec_path: str) -> dict[str, Any]:
     return envelope.make(envelope.OK if ok else envelope.FAILED, summary, errors=errors, warnings_count=len(warnings),
                          warnings=warnings or None, actors=len(actors),
                          to_migrate={lib: sorted(p) for lib, p in sorted(to_migrate.items())} or None,
-                         migration=migration,
-                         meshes={m: n for m, n in used_meshes.most_common()} or None)
+                         migration=migration, distinct_meshes=len(used_meshes))
+
+
+# ------------------------------------------------------------------------------------- search
+
+# What a level designer needs per asset; the rest (licence, materials, dependencies...) stays in the file.
+SEARCH_FIELDS = ("path", "type", "description", "category", "tags", "bounds", "pivot", "boundsOrigin", "snap",
+                 "collision", "inProject", "use", "thumbnail")
+SEARCH_DEFAULT = ("path", "description", "category", "bounds", "pivot", "boundsOrigin", "snap", "inProject", "use")
+SEARCH_MAX = 200
+
+
+def search_catalog(profile: Profile, pack: str | None = None, category: str | None = None,
+                   tags: list[str] | None = None, text: str | None = None, type: str | None = None,
+                   in_project: bool | None = None, fields: list[str] | None = None, limit: int = 60,
+                   offset: int = 0) -> dict[str, Any]:
+    """Filter Catalog/assets.json and return short rows, so agents never read the whole file."""
+    packs, assets = load_catalog(profile)
+    if not assets:
+        return envelope.make(envelope.FAILED, f"No catalog yet ({profile.rel(catalog_file(profile))})")
+    fields = list(fields or SEARCH_DEFAULT)
+    unknown = [f for f in fields if f not in SEARCH_FIELDS]
+    if unknown:
+        return envelope.make(envelope.FAILED, f"Unknown field(s) {unknown}; choose from {list(SEARCH_FIELDS)}")
+    if "path" not in fields:
+        fields.insert(0, "path")
+    limit = max(1, min(int(limit), SEARCH_MAX))
+    words = [w.lower() for w in (text or "").split()]
+    want_tags = {t.lower() for t in tags or []}
+    cat = (category or "").lower().rstrip("/")
+
+    def match(a: dict[str, Any]) -> bool:
+        if pack and a.get("pack") != pack:
+            return False
+        if type and a.get("type") != type:
+            return False
+        if in_project is not None and bool(a.get("inProject")) != in_project:
+            return False
+        c = (a.get("category") or "").lower()
+        if cat and not (c == cat or c.startswith(cat + "/")):
+            return False
+        if want_tags and not want_tags <= {t.lower() for t in a.get("tags") or []}:
+            return False
+        if words:
+            hay = " ".join([a.get("name") or "", a.get("path") or "", a.get("description") or "",
+                            " ".join(a.get("tags") or [])]).lower()
+            if not all(w in hay for w in words):
+                return False
+        return True
+
+    hits = [a for a in assets if match(a)]
+    categories: Counter[str] = Counter(a.get("category") or "(none)" for a in hits)
+    rows = []
+    for a in hits[offset:offset + limit]:
+        row = {f: a[f] for f in fields if a.get(f) not in (None, "", [])}
+        row["path"] = _package(a.get("path", ""))
+        rows.append(row)
+    known_packs = sorted({a["pack"] for a in assets if a.get("pack")} | {p["name"] for p in packs if p.get("name")})
+    summary = f"{len(hits)} catalogued asset(s) match"
+    if len(hits) > offset + len(rows):
+        summary += f"; showing {offset + 1}-{offset + len(rows)}, next offset={offset + len(rows)}"
+    return envelope.make(envelope.OK, summary, total=len(hits), rows=rows,
+                         categories=dict(categories.most_common()),
+                         packs=None if pack else known_packs,
+                         hint=None if hits else "No match: try fewer words, a parent category (Props), or leave out tags.")
 
 
 # ----------------------------------------------------------------------------------- presence

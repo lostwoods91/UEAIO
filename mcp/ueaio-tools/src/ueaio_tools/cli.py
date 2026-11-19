@@ -40,6 +40,7 @@ TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "catalog_assets": catalog.catalog_assets,
     "import_assets": catalog.import_assets,
     "check_level_spec": catalog.check_level_spec,
+    "search_catalog": catalog.search_catalog,
     "refresh_catalog_presence": catalog.refresh_catalog_presence,
     "plan_migration": catalog.plan_migration,
     "validate_catalog": catalog.validate_catalog,
