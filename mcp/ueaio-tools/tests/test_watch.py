@@ -59,6 +59,24 @@ def test_report_newer_than_task_shows_awaiting(tmp_path):
     assert next(t for t in watch.read_tasks(root) if t["id"] == "T-002")["status"] == "in_progress"
 
 
+def test_blocked_task_with_newer_report_shows_awaiting(tmp_path):
+    import os
+    root = project(tmp_path)
+    task = root / "Tasks" / "T-003-x.md"
+    task.write_text("---\nid: T-003\ntitle: Migration request\nowner: asset-integration\n"
+                    "status: blocked   # waits for the human's migration decision\n---\n", encoding="utf-8")
+    report = root / "Reports" / "tasks" / "T-003.md"
+    report.write_text("TASK: T-003\nSTATUS: BLOCKED\n", encoding="utf-8")
+    os.utime(report, (1000, 1000))                     # first pass: migration request written
+    os.utime(task, (2000, 2000))                       # orchestrator set blocked afterwards
+    assert next(t for t in watch.read_tasks(root) if t["id"] == "T-003")["status"] == "blocked"
+    report.write_text("TASK: T-003\nSTATUS: SUCCESS\n", encoding="utf-8")
+    os.utime(report, (3000, 3000))                     # verification pass after the human approved
+    t = next(t for t in watch.read_tasks(root) if t["id"] == "T-003")
+    assert t["status"] == "awaiting-orchestrator" and t["report"] == "SUCCESS"
+    assert t["note"].startswith("task file still says blocked")
+
+
 def test_redispatched_agent_shows_in_progress(tmp_path):
     import os
     root = project(tmp_path)

@@ -92,7 +92,9 @@ def read_tasks(project: Path) -> list[dict[str, Any]]:
             report_status = m.group(1) if m else "?"
             # The agent wrote its report after the orchestrator last touched the task file: the task is finished
             # on the agent's side and waits for the orchestrator to read the report and set its status.
-            if status in ("todo", "in_progress") and report.stat().st_mtime > f.stat().st_mtime:
+            # `blocked` counts too: a task blocked on the human (a migration) is dispatched again after the
+            # human's answer, often without a task-file edit.
+            if status in ("todo", "in_progress", "blocked") and report.stat().st_mtime > f.stat().st_mtime:
                 note = (f"task file still says {status}; " + note.strip()).rstrip("; ")
                 status = "awaiting-orchestrator"
         out.append({"id": tid, "title": _field(fm_text, "title"), "owner": _field(fm_text, "owner"),
