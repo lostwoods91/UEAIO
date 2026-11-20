@@ -20,6 +20,7 @@ from .tools import thumbnails as _thumbnails
 from .tools import worktree as _worktree
 from .tools import timing as _timing
 from .tools import commit as _commit
+from .tools import backfill as _backfill
 from .tools.build import build as _build
 from .tools.logs import log_excerpt as _log_excerpt
 from .tools.python import run_python_in_editor as _run_python
@@ -384,10 +385,23 @@ async def remove_worktree(task_id: str, force: bool = False) -> dict[str, Any]:
 
 @server.tool()
 async def task_times(task_ids: list[str]) -> dict[str, Any]:
-    """How long each task's agents ran, measured by the hooks (dispatch to report): per dispatch (fix
-    iterations are separate), the total per task, worktree created/integrated times, and how long tasks ran
-    side by side. Use these numbers in request reports instead of times agents state themselves."""
+    """How long each task's agents ran and what they cost, measured by the hooks (dispatch to report): per
+    dispatch (fix iterations are separate) its time, tokens and estimated USD from the agent's transcript; the
+    total per task; worktree created/integrated times; how long tasks ran side by side; and the estimated cost
+    of the orchestrator session(s) that dispatched them. Costs are list-price estimates (templates/
+    model-prices.json, `prices_as_of`). Use these numbers in request reports instead of times or costs agents
+    state themselves."""
     return await _with_profile(_timing.task_times, task_ids)
+
+
+@server.tool()
+async def backfill_task_times(transcripts_dir: str | None = None, dry_run: bool = False) -> dict[str, Any]:
+    """Add timing-log entries for agent runs from before the timing hooks existed, from Claude Code's saved
+    transcripts (default <CLAUDE_CONFIG_DIR or ~/.claude>/projects/<project slug>): each UEAIO agent run whose
+    Agent call named a task id gets a start and end (marked backfilled) with its transcript, so task_times and
+    the watch page report its time and estimated cost. Runs already in the log are skipped; safe to re-run.
+    dry_run=true only counts."""
+    return await _with_profile(_backfill.backfill_task_times, transcripts_dir, dry_run)
 
 
 @server.tool()

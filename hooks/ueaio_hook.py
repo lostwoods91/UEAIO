@@ -13,7 +13,7 @@ Hooks:
   guard-editor-python   PreToolUse  ueaio-tools run_python_in_editor (no direct file writes or processes)
   protect-profile       PreToolUse  Write/Edit/MultiEdit on .ueaio/project.json (writeScopes, humanCheckpoints)
   require-adr-approval  PreToolUse  Agent/Task (main session dispatching an implementation agent)
-  record-dispatch       PreToolUse  Agent/Task (dispatch start per task id, for task_times)
+  record-dispatch       PreToolUse  Agent/Task (dispatch start per task id and transcripts, for task_times)
   require-report        SubagentStop (reports; the architect-reviewer's VERDICT line; frees the editor lock)
   session-context       SessionStart
 
@@ -416,9 +416,13 @@ def record_dispatch(data: dict[str, Any], root: Path, profile: dict[str, Any]) -
     target = target.split(":", 1)[1] if target.startswith("ueaio:") else target
     if target not in REPORTING_AGENTS:
         return
-    ids = list(dict.fromkeys(TASK_ID.findall(f"{ti.get('description') or ''} {ti.get('prompt') or ''}")))
+    described = TASK_ID.findall(str(ti.get("description") or ""))
+    ids = list(dict.fromkeys(described + TASK_ID.findall(str(ti.get("prompt") or ""))))
     if ids:
-        record_time(root, {"event": "start", "tasks": ids, "agent": target})
+        # The dispatched task is the first id in the description, else in the prompt; other ids are context
+        # (a QA prompt naming the task it checks) and must not open a run of their own.
+        record_time(root, {"event": "start", "task": ids[0], "tasks": ids, "agent": target,
+                           "transcript": data.get("transcript_path")})
 
 
 def require_verdict(data: dict[str, Any]) -> None:
@@ -488,13 +492,27 @@ def protect_profile(data: dict[str, Any], root: Path, profile: dict[str, Any]) -
              "Ask them; for a new module's write scope use ueaio-tools register_module with an accepted ADR.")
 
 
-def record_stop(root: Path, agent: str, task_id: str, reports: Path) -> None:
+def agent_transcript(data: dict[str, Any]) -> str | None:
+    """The stopping subagent's transcript: given by Claude Code, or where it keeps them
+    (<project dir>/<session id>/subagents/agent-<agent id>.jsonl)."""
+    if data.get("agent_transcript_path"):
+        return str(data["agent_transcript_path"])
+    main, agent_id = data.get("transcript_path"), data.get("agent_id")
+    if not (main and agent_id):
+        return None
+    main_path = Path(main)
+    session = data.get("session_id") or main_path.stem
+    return (main_path.parent / session / "subagents" / f"agent-{agent_id}.jsonl").as_posix()
+
+
+def record_stop(root: Path, agent: str, task_id: str, reports: Path, data: dict[str, Any] | None = None) -> None:
     status = None
     report = reports / f"{task_id}.md"
     if report.is_file():
         sm = re.search(r"^\s*STATUS:\s*(\S+)", report.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
         status = sm.group(1) if sm else None
-    record_time(root, {"event": "end", "task": task_id, "agent": agent, "status": status})
+    record_time(root, {"event": "end", "task": task_id, "agent": agent, "status": status,
+                       "transcript": agent_transcript(data or {})})
 
 
 def require_report(data: dict[str, Any], root: Path, profile: dict[str, Any]) -> None:
@@ -521,13 +539,13 @@ def require_report(data: dict[str, Any], root: Path, profile: dict[str, Any]) ->
                 problem = f"{report.relative_to(root).as_posix()} lacks {', '.join(missing)}."
     if problem is None:
         release_editor_lock(root, m["id"] if m else None)
-        record_stop(root, agent, m["id"], reports)
+        record_stop(root, agent, m["id"], reports, data)
         return
     if data.get("stop_hook_active"):
         # Already asked once; don't loop. The orchestrator sees this and treats the task as unreported.
         release_editor_lock(root, m["id"] if m else None)
         if m:
-            record_stop(root, agent, m["id"], reports)
+            record_stop(root, agent, m["id"], reports, data)
         print(json.dumps({"systemMessage": f"UEAIO: {agent} finished without a valid report. {problem}"}))
         return
     print(json.dumps({"decision": "block", "reason":

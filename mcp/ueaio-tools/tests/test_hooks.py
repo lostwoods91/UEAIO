@@ -433,6 +433,22 @@ def test_dispatch_and_stop_are_timed(project):
     assert rows[1]["status"] == "SUCCESS" and rows[1]["t"] >= rows[0]["t"]
 
 
+def test_timing_records_transcript_paths(project):
+    (project / "Tasks").mkdir()
+    run_hook("record-dispatch", {"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": str(project),
+                                 "transcript_path": "C:/t/proj/sess1.jsonl",
+                                 "tool_input": {"subagent_type": "ueaio:ui-ux", "prompt": "Task T-092"}})
+    (project / "Reports" / "tasks").mkdir(parents=True)
+    (project / "Reports" / "tasks" / "T-092.md").write_text("TASK: T-092\nSTATUS: SUCCESS\nVALIDATION: ok\n",
+                                                            encoding="utf-8")
+    run_hook("require-report", {"hook_event_name": "SubagentStop", "cwd": str(project), "agent_type": "ueaio:ui-ux",
+                                "agent_id": "abc", "session_id": "sess1", "transcript_path": "C:/t/proj/sess1.jsonl",
+                                "last_assistant_message": "TASK: T-092\nSTATUS: SUCCESS"})
+    rows = [json.loads(l) for l in (project / ".ueaio" / "cache" / "task-times.jsonl").read_text().splitlines()]
+    assert rows[0]["transcript"] == "C:/t/proj/sess1.jsonl"
+    assert rows[1]["transcript"] == "C:/t/proj/sess1/subagents/agent-abc.jsonl"
+
+
 def test_commit_is_orchestrator_only(project):
     assert mcp_call(project, "commit") is None
     assert denied(mcp_call(project, "commit", "ueaio:gameplay-cpp"))

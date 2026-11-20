@@ -196,3 +196,18 @@ def test_task_durations_from_timing_log(tmp_path):
     ]) + "\n", encoding="utf-8")
     tasks = {t["id"]: t for t in watch.read_tasks(root)}
     assert tasks["T-001"]["seconds"] == 300 and tasks["T-002"]["seconds"] is None
+
+
+
+def test_task_cost_from_agent_transcript(tmp_path):
+    root = project(tmp_path)
+    agent = tmp_path / "agent.jsonl"
+    agent.write_text(json.dumps({"type": "assistant", "message": {"id": "m1", "model": "claude-sonnet-5-5",
+                                 "usage": {"output_tokens": 100_000}}}) + "\n", encoding="utf-8")
+    (root / ".ueaio" / "cache").mkdir()
+    (root / ".ueaio" / "cache" / "task-times.jsonl").write_text("\n".join(json.dumps(r) for r in [
+        {"event": "start", "tasks": ["T-001"], "agent": "gameplay-cpp", "t": 100},
+        {"event": "end", "task": "T-001", "agent": "gameplay-cpp", "t": 400, "transcript": str(agent)},
+    ]) + "\n", encoding="utf-8")
+    t = next(t for t in watch.read_tasks(root) if t["id"] == "T-001")
+    assert t["cost"] == 1.0 and t["seconds"] == 300

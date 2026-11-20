@@ -75,6 +75,67 @@ def _field(fm: str, key: str) -> str:
     return m.group(1).strip() if m else ""
 
 
+PRICES = Path(__file__).resolve().parents[3] / "templates" / "model-prices.json"
+_usage_cache: dict[str, tuple[float, float | None]] = {}
+
+
+def transcript_cost(path: str | None) -> float | None:
+    """Estimated USD of one agent transcript at list prices (same rules as ueaio-tools costs.py), cached by mtime."""
+    if not path or not os.path.isfile(path):
+        return None
+    mtime = os.path.getmtime(path)
+    hit = _usage_cache.get(path)
+    if hit and hit[0] == mtime:
+        return hit[1]
+    try:
+        table = json.loads(PRICES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    w, read_mult = table.get("cacheWriteMultiplier", {"5m": 1.25, "1h": 2.0}), table.get("cacheReadMultiplier", 0.1)
+    total, seen, priced = 0.0, set(), False
+    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        msg = e.get("message") if isinstance(e, dict) and e.get("type") == "assistant" else None
+        if not isinstance(msg, dict) or not isinstance(msg.get("usage"), dict) or msg.get("id") in seen:
+            continue
+        seen.add(msg.get("id"))
+        p = table.get("models", {}).get(msg.get("model"))
+        if p is None:
+            continue
+        u = msg["usage"]
+        w1h = int((u.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0)
+        w5m = max(0, int(u.get("cache_creation_input_tokens") or 0) - w1h)
+        inp = p["input"]
+        total += (int(u.get("input_tokens") or 0) * inp + w5m * inp * w["5m"] + w1h * inp * w["1h"]
+                  + int(u.get("cache_read_input_tokens") or 0) * p.get("cacheRead", inp * read_mult)
+                  + int(u.get("output_tokens") or 0) * p["output"]) / 1_000_000
+        priced = True
+    value = round(total, 2) if priced else None
+    _usage_cache[path] = (mtime, value)
+    return value
+
+
+def task_costs(project: Path) -> dict[str, float]:
+    """Estimated agent cost per task: the transcripts named by the timing log's end entries."""
+    path = project / ".ueaio" / "cache" / "task-times.jsonl"
+    if not path.is_file():
+        return {}
+    out: dict[str, float] = {}
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get("event") == "end" and e.get("task"):
+            c = transcript_cost(e.get("transcript"))
+            if c is not None:
+                out[e["task"]] = round(out.get(e["task"], 0.0) + c, 2)
+    return out
+
+
 def task_seconds(project: Path) -> dict[str, int]:
     """Finished agent time per task from the hooks' timing log (.ueaio/cache/task-times.jsonl): each stop is
     paired with the latest start for that task and agent (same rule as ueaio-tools task_times)."""
@@ -93,8 +154,8 @@ def task_seconds(project: Path) -> dict[str, int]:
     totals: dict[str, int] = {}
     for e in sorted(events, key=lambda e: e["t"]):
         if e.get("event") == "start":
-            for tid in e.get("tasks") or []:
-                starts[(tid, e.get("agent"))] = e["t"]
+            tid = e.get("task") or (e.get("tasks") or [None])[0]
+            starts[(tid, e.get("agent"))] = e["t"]
         elif e.get("event") == "end":
             t0 = starts.pop((e.get("task"), e.get("agent")), None)
             if t0 is not None:
@@ -105,6 +166,7 @@ def task_seconds(project: Path) -> dict[str, int]:
 def read_tasks(project: Path) -> list[dict[str, Any]]:
     out = []
     seconds = task_seconds(project)
+    task_cost = task_costs(project)
     for f in sorted((project / "Tasks").glob("T-*.md")):
         fm = FRONTMATTER.match(f.read_text(encoding="utf-8", errors="replace"))
         if not fm:
@@ -129,7 +191,7 @@ def read_tasks(project: Path) -> list[dict[str, Any]]:
                 status = "awaiting-orchestrator"
         out.append({"id": tid, "title": _field(fm_text, "title"), "owner": _field(fm_text, "owner"),
                     "status": status, "note": note.strip(), "report": report_status,
-                    "worktree": _field(fm_text, "worktree") or None, "seconds": seconds.get(tid)})
+                    "worktree": _field(fm_text, "worktree") or None, "seconds": seconds.get(tid), "cost": task_cost.get(tid)})
     return out
 
 

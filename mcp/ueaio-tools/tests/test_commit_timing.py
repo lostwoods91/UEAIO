@@ -146,3 +146,15 @@ def test_task_times_shows_running_dispatch(tmp_path):
     write_times(profile.root, [{"event": "start", "tasks": ["T-100"], "agent": "qa-testing", "t": 1000, "at": "a"}])
     runs = timing.dispatches(timing.read_events(profile.root), "T-100", now=1100)
     assert runs[-1]["status"] == "running" and runs[-1]["seconds"] == 100
+
+
+def test_context_task_ids_do_not_open_runs(tmp_path):
+    profile = make_repo(tmp_path)
+    write_times(profile.root, [
+        {"event": "start", "task": "T-095", "tasks": ["T-095", "T-093"], "agent": "qa-testing", "t": 1000, "at": "a"},
+        {"event": "end", "task": "T-095", "agent": "qa-testing", "status": "SUCCESS", "t": 1300, "at": "b"},
+    ])
+    r = timing.task_times(profile, ["T-093", "T-095"])
+    rows = {row["task"]: row for row in r["tasks"]}
+    assert rows["T-093"]["dispatches"] == []             # named only as context: no run, no "running"
+    assert rows["T-095"]["total_seconds"] == 300
