@@ -40,3 +40,4 @@ The script never overwrites files. Re-running init on an onboarded project is sa
 
 - Write scopes in the generated profile cover the runtime modules and the editor module. Review them with the user if the project has an unusual layout.
 - `scaffold` (and `refresh-templates`) keep a marked UEAIO block in the project's `.gitignore`: the editor lock, the cache, logs, and the tools' timestamped run folders `Reports/<kind>/<timestamp>/`. Task, request and review reports stay tracked. Mention it in the summary; lines outside the markers are never touched.
+- The profile has no `release` section at onboarding: it is added (by the orchestrator, from an accepted ADR or the human's answer) in the request that defines what the project ships. Release requests need it (orchestrate §0b).

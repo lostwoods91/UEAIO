@@ -12,6 +12,8 @@ from . import ubt
 _UAT_ERROR = re.compile(r"^\s*ERROR:\s*(?P<msg>.+)$")
 _COOK_ERROR = re.compile(r"^(?:\[[^\]]*\]\[\s*\d+\])?(?P<cat>LogCook|LogSavePackage|LogLinker|LogInit|LogUObjectGlobals)\w*:\s*Error:\s*(?P<msg>.+)$")
 _COOK_WARNING = re.compile(r"^(?:\[[^\]]*\]\[\s*\d+\])?Log\w+:\s*Warning:")
+_LINE_PREFIX = re.compile(r"^\[[^\]]*\]\[\s*\d+\]")
+MAX_WARNING_LINES = 20
 _EXIT = re.compile(r"AutomationTool exiting with ExitCode=(?P<code>-?\d+)\s*\((?P<what>[^)]*)\)")
 _TIME = re.compile(r"BuildCookRun time:\s*(?P<s>[\d.]+)\s*s")
 # UAT repeats the failing step's error in its summary; these are restatements, not new problems.
@@ -22,6 +24,7 @@ _RESTATED = re.compile(r"(?i)^(BUILD FAILED|AutomationTool exiting|Cook failed\.
 class UatParse:
     errors: list[dict[str, Any]] = field(default_factory=list)
     warnings: int = 0
+    warning_lines: list[str] = field(default_factory=list)  # first MAX_WARNING_LINES distinct warnings
     exit_code: int | None = None
     exit_reason: str | None = None
     duration_s: float | None = None
@@ -64,4 +67,7 @@ def parse(text: str) -> UatParse:
             continue
         if _COOK_WARNING.match(line):
             out.warnings += 1
+            text_only = _LINE_PREFIX.sub("", line).strip()
+            if len(out.warning_lines) < MAX_WARNING_LINES and text_only not in out.warning_lines:
+                out.warning_lines.append(text_only)
     return out

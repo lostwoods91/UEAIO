@@ -41,7 +41,7 @@ EDITOR_EXTRAS = {
 }
 STATE_DIRS = ["Tasks", "Reports/tasks", "Docs/ADR", "Specs", "Catalog", "Scripts/Python"]
 # Plugin-owned templates copied into the project (.ueaio/templates/); refresh-templates updates them.
-PROJECT_TEMPLATES = ["task.md", "report.md", "adr.md"]
+PROJECT_TEMPLATES = ["task.md", "report.md", "adr.md", "release-checklist.md"]
 GITIGNORE_BEGIN = "# >>> UEAIO (managed by ueaio:init; edits between these markers are replaced)"
 GITIGNORE_END = "# <<< UEAIO"
 

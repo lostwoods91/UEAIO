@@ -7,7 +7,7 @@ Hooks:
   block-binary-assets   PreToolUse  Write/Edit/MultiEdit/NotebookEdit/Bash/PowerShell
   enforce-write-scope   PreToolUse  Write/Edit/MultiEdit/NotebookEdit
   restrict-engine-calls PreToolUse  Bash/PowerShell
-  restrict-packaging    PreToolUse  ueaio-tools package / launch_test / run_packaged_tests / import_assets / migrate_assets
+  restrict-packaging    PreToolUse  ueaio-tools package / launch_test / run_packaged_tests / import_assets / migrate_assets / approve_release
                                     / create_worktree / integrate_worktree / remove_worktree / commit
                                     (tools only certain agents may call; the name predates import_assets)
   guard-editor-python   PreToolUse  ueaio-tools run_python_in_editor (no direct file writes or processes)
@@ -202,6 +202,8 @@ def enforce_write_scope(data: dict[str, Any], root: Path, profile: dict[str, Any
         allowed = list((profile.get("writeScopes") or {}).get(agent, []))
         if agent in REPORTING_AGENTS:
             allowed.append(f"{paths['reports']}/tasks/**")
+        if agent == "build-integration":  # the release checklist (orchestrate §0b)
+            allowed.append(f"{paths['reports']}/release/**")
     for path in tool_paths(data):
         rel = rel_to(root, path, cwd)
         if rel is None:
@@ -241,6 +243,8 @@ PACKAGING_CALLERS = {
     "remove_worktree": set(),
     # Commits after the human's yes at the commit checkpoint: the orchestrator only.
     "commit": set(),
+    # Keeping a release after the human's yes at the package-release checkpoint: the orchestrator only.
+    "approve_release": set(),
 }
 
 

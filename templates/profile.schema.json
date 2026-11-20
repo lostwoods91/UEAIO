@@ -143,6 +143,19 @@
       },
       "default": []
     },
+    "release": {
+      "type": "object",
+      "description": "What a release ships (release_check, approve_release). Not protected: the orchestrator may edit it in the request that defines the release.",
+      "properties": {
+        "config": { "enum": ["Debug", "DebugGame", "Development", "Test", "Shipping"], "description": "The release candidate's configuration; default buildConfigs.iterate" },
+        "testConfig": { "enum": ["Debug", "DebugGame", "Development", "Test", "Shipping"], "description": "Where the packaged tests run when config strips automation (Shipping); default config" },
+        "maps": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Maps the release ships, start map (GameDefaultMap) first" },
+        "extraCookedMaps": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Other cooked maps that are expected, such as test maps the packaged tests need" },
+        "maxCookWarnings": { "type": "integer", "minimum": 0, "default": 0 },
+        "maxSizeMB": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
     "humanCheckpoints": {
       "type": "array",
       "items": { "enum": ["adr-approval", "asset-acquisition", "commit", "package-release"] },

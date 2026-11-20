@@ -453,3 +453,14 @@ def test_commit_is_orchestrator_only(project):
     assert mcp_call(project, "commit") is None
     assert denied(mcp_call(project, "commit", "ueaio:gameplay-cpp"))
     assert mcp_call(project, "task_times", "ueaio:qa-testing") is None
+
+
+def test_approve_release_is_orchestrator_only(project):
+    assert mcp_call(project, "approve_release") is None
+    assert denied(mcp_call(project, "approve_release", "ueaio:build-integration"))
+    assert mcp_call(project, "release_check", "ueaio:build-integration") is None
+
+
+def test_build_integration_writes_release_checklist(project):
+    assert write(project, "Reports/release/0.1.0.md", "ueaio:build-integration") is None
+    assert denied(write(project, "Reports/release/0.1.0.md", "ueaio:qa-testing"))

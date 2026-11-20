@@ -130,7 +130,7 @@ def test_refresh_templates_replaces_only_templates(tmp_path, capsys):
     r = run(capsys, "refresh-templates", str(root))
     assert [Path(p).name for p in r["updated"]] == ["adr.md"]
     assert [Path(p).name for p in r["created"]] == ["report.md"]
-    assert [Path(p).name for p in r["unchanged"]] == ["task.md", ".gitignore"]
+    assert [Path(p).name for p in r["unchanged"]] == ["task.md", "release-checklist.md", ".gitignore"]
     assert "## Rules" in (root / ".ueaio/templates/adr.md").read_text(encoding="utf-8")
     assert "adrs: []" in (root / ".ueaio/templates/task.md").read_text(encoding="utf-8")
     assert (root / ".ueaio/project.json").read_text(encoding="utf-8") == profile_before

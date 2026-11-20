@@ -57,6 +57,10 @@ The loop continues until acceptance criteria pass or the task is reported BLOCKE
 
 A request that only checks the current state (run the tests, build, package and run the packaged tests, launch-test) changes nothing. It skips the plan review, the ADR checkpoint and the diff review. It is still one task (`touches: []`), owned by `qa-testing` for editor tests or `build-integration` for builds and packaged runs, and it closes with a task report and a request report. A failing check is reported to the human, who decides whether to open a fix request; there is no automatic fix loop.
 
+## Release requests
+
+A request to package a release is a verification request with one more step. The profile's `release` section names the release configuration, the configuration the packaged tests run in (Development when the release is Shipping, which strips automation), and the maps, start map first. Everything must be committed first. One `build-integration` task builds both targets, packages both configurations, runs the functional tests with a renderer in the test package, launch-tests every release map in both packages, runs `release_check` and writes the checklist `Reports/release/<version>.md`. The orchestrator stops at the `package-release` checkpoint; on the human's yes, `approve_release` copies the release candidate to `Saved/UEAIO/Releases/<version>-<platform>-<config>/` and records their words.
+
 ## Dependencies
 
 Tasks declare dependencies explicitly. Typical order:

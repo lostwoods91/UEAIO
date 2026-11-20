@@ -20,6 +20,7 @@ from .tools import thumbnails as _thumbnails
 from .tools import worktree as _worktree
 from .tools import timing as _timing
 from .tools import commit as _commit
+from .tools import release as _release
 from .tools import backfill as _backfill
 from .tools.build import build as _build
 from .tools.logs import log_excerpt as _log_excerpt
@@ -285,29 +286,56 @@ async def package(platform: str | None = None, config: str | None = None, task_i
 
     Defaults: the first platform and buildConfigs.iterate. Stops the warm editor first; returns "locked" while
     another task holds the editor lock. Only maps in the packaging settings (MapsToCook) and the default maps
-    are cooked. Returns build_path (the game exe) for run_packaged_tests and launch_test.
+    are cooked. Returns build_path (the game exe) for run_packaged_tests and launch_test, the first distinct
+    cook warnings, and writes ueaio-package.json (commit, uncommitted changes, version) that release_check reads.
     """
     return await _with_profile(_package.package, platform, config, task_id)
 
 
 @server.tool()
-async def run_packaged_tests(filter: str | None = None, build_path: str | None = None) -> dict[str, Any]:
+async def run_packaged_tests(filter: str | None = None, build_path: str | None = None, rendering: bool = False,
+                             config: str | None = None) -> dict[str, Any]:
     """Run automation tests inside the packaged game (default filter: tests.functionalFilter).
 
-    Only tests flagged EAutomationTestFlags::ClientContext exist in a packaged build. Uses the latest package
-    unless build_path is given. Results come from the automation report (the game exits 0 even on failures).
+    Only tests flagged EAutomationTestFlags::ClientContext exist in a packaged build, and none in Shipping or
+    Test packages (refused). Uses the latest package of `config` (default buildConfigs.iterate) unless
+    build_path is given. rendering=true runs with a real renderer in a 1280x720 window instead of -nullrhi
+    (for tests that check rendered components such as Niagara). Results come from the automation report.
     """
-    return await _with_profile(_package.run_packaged_tests, filter, build_path)
+    return await _with_profile(_package.run_packaged_tests, filter, build_path, rendering, config)
 
 
 @server.tool()
-async def launch_test(seconds: int | None = None, build_path: str | None = None,
-                      map: str | None = None) -> dict[str, Any]:
+async def launch_test(seconds: int | None = None, build_path: str | None = None, map: str | None = None,
+                      rendering: bool = False, config: str | None = None) -> dict[str, Any]:
     """Start the packaged game for `seconds` (default tests.launchTestSeconds) and check it loads a map and
-    doesn't log fatal errors, assertions, ensures or crashes. `map` (a package path like /Game/Maps/L_Name)
-    starts on that map instead of the default one; loading any other map fails with WRONG_MAP (usually the
-    map isn't in +MapsToCook)."""
-    return await _with_profile(_package.launch_test, seconds, build_path, map)
+    doesn't log fatal errors, assertions, ensures or crashes, and wrote no crash report. `map` (a package path
+    like /Game/Maps/L_Name) starts on that map instead of the default one; loading any other map fails with
+    WRONG_MAP (usually the map isn't in +MapsToCook). `config` picks the latest package of that configuration.
+    A Shipping game writes no log: it passes when still running at the end with no crash report
+    (log_checked and map_verified are false). rendering=true uses a real renderer in a window."""
+    return await _with_profile(_package.launch_test, seconds, build_path, map, rendering, config)
+
+
+@server.tool()
+async def release_check(platform: str | None = None) -> dict[str, Any]:
+    """Check that the release is ready to approve, without running anything: the profile's release.config and
+    release.testConfig packages exist and were made from the current commit with nothing changed since,
+    ProjectVersion is set and matches, GameDefaultMap is release.maps[0], every release map is cooked, other
+    cooked maps are listed in release.extraCookedMaps (else a warning), cook warnings and size are within
+    release.maxCookWarnings / maxSizeMB. Returns PASS/WARN/FAIL items for the release checklist."""
+    return await _with_profile(_release.release_check, platform)
+
+
+@server.tool()
+async def approve_release(version: str, approval: str, request: str | None = None,
+                          platform: str | None = None) -> dict[str, Any]:
+    """Orchestrator only, after the human approved the release at the package-release checkpoint. `approval`
+    is the human's own words, quoted exactly. Re-runs release_check (refuses on any failure) and checks
+    `version` is ProjectVersion, then copies the release package to Saved/UEAIO/Releases/<version>-<platform>-
+    <config>/ with release.json, and writes the approval into `request` (Reports/requests/<file>.md) and the
+    release checklist. Never overwrites a release; never tags, pushes or uploads."""
+    return await _with_profile(_release.approve_release, version, approval, request, platform)
 
 
 @server.tool()

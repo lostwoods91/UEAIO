@@ -81,6 +81,15 @@ The profile is the contract between UEAIO and a target Unreal project. The plugi
                                              // the only place a library's path is stored (the catalog keeps its name)
     { "name": "Scratch", "uproject": "D:/Dev/AssetScratch/AssetScratch.uproject" }
   ],
+  "release": {                               // what a release ships (release_check, approve_release); optional,
+                                             // not protected: the orchestrator fills it in the request that defines it
+    "config": "Shipping",                    // the release candidate (default buildConfigs.iterate)
+    "testConfig": "Development",             // where packaged tests run when config strips automation (default config)
+    "maps": ["/Game/Maps/L_MainMenu", "/Game/Maps/L_Level1"],   // start map (GameDefaultMap) first
+    "extraCookedMaps": ["/Game/Test/L_PlayerTest"],             // other cooked maps that are expected
+    "maxCookWarnings": 0,
+    "maxSizeMB": 2048                        // optional
+  },
   "humanCheckpoints": [                      // orchestrator stops and asks
     "adr-approval",
     "asset-acquisition",

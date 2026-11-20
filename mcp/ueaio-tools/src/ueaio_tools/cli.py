@@ -16,7 +16,7 @@ from typing import Any, Callable
 from . import envelope
 from .engine import EngineError
 from .profile import ProfileError, load
-from .tools import backfill, catalog, checkout, commit, content, diff, package, project, thumbnails, timing, worktree
+from .tools import backfill, catalog, checkout, commit, content, diff, package, project, release, thumbnails, timing, worktree
 from .tools.build import build
 from .tools.logs import log_excerpt
 from .tools.python import run_python_in_editor
@@ -58,6 +58,8 @@ TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "list_worktrees": worktree.list_worktrees,
     "task_times": timing.task_times,
     "commit": commit.commit,
+    "release_check": release.release_check,
+    "approve_release": release.approve_release,
     "backfill_task_times": backfill.backfill_task_times,
 }
 
