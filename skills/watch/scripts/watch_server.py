@@ -87,6 +87,8 @@ def read_tasks(project: Path) -> list[dict[str, Any]]:
         report = project / "Reports" / "tasks" / f"{tid}.md"
         report_status = ""
         status = status.strip()
+        if status == "review":  # the old name of awaiting-qa, still in older task files
+            status = "awaiting-qa"
         if report.is_file():
             m = re.search(r"^\s*STATUS:\s*(\S+)", report.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
             report_status = m.group(1) if m else "?"

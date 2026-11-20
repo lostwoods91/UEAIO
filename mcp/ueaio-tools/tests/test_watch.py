@@ -59,6 +59,13 @@ def test_report_newer_than_task_shows_awaiting(tmp_path):
     assert next(t for t in watch.read_tasks(root) if t["id"] == "T-002")["status"] == "in_progress"
 
 
+def test_old_review_status_shows_awaiting_qa(tmp_path):
+    root = project(tmp_path)
+    (root / "Tasks" / "T-004-x.md").write_text(
+        "---\nid: T-004\ntitle: Hit feedback\nowner: gameplay-cpp\nstatus: review   # built\n---\n", encoding="utf-8")
+    assert next(t for t in watch.read_tasks(root) if t["id"] == "T-004")["status"] == "awaiting-qa"
+
+
 def test_blocked_task_with_newer_report_shows_awaiting(tmp_path):
     import os
     root = project(tmp_path)

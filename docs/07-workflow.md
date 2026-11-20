@@ -92,7 +92,7 @@ The orchestrator reads a task's report before starting anything that depends on 
 id: T-014
 title: Stamina cost for dodge
 owner: gameplay-cpp
-status: todo | in_progress | review | blocked | done
+status: todo | in_progress | awaiting-qa | blocked | done
 depends_on: [T-011]
 adrs: [ADR-0012]          # ADRs the task relies on; must be accepted before dispatch
 touches:

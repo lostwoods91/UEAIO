@@ -36,7 +36,7 @@ Create one file per task in `Tasks/` as `T-<nnn>-<slug>.md` (next free number, 3
 id: T-007
 title: Health component
 owner: gameplay-cpp            # gameplay-cpp | ui-ux | editor-automation | qa-testing | build-integration | world-builder | asset-integration | vfx-lighting
-status: todo                   # todo | in_progress | review | blocked | done
+status: todo                   # todo | in_progress | awaiting-qa | blocked | done
 depends_on: []
 adrs: []                       # ADRs this task relies on; dispatch is denied until they're accepted
 touches:
@@ -58,7 +58,7 @@ Notes, links to ADRs, decisions.
 - **UI** (HUD, menus, anything drawn on screen in C++): a `ui-ux` task, inside `writeScopes.ui-ux` (the runtime module's `UI/` folders). The values it shows must already be readable (a getter, an attribute, an event); if not, a `gameplay-cpp` task adds them first, or alongside it in parallel when the two `touches` don't overlap. Where the HUD is created (game mode `HUDClass`, player controller) belongs to whichever scope covers that file: name it in one task's `touches`, not both.
 - **Visual feedback and lighting** (impact and hit effects, light flashes, post-process intent): a `vfx-lighting` task writes `Specs/vfx/<name>.json` from the catalog's Niagara systems, like world-builder for levels. Library systems go through the **Migration** steps below. `gameplay-cpp` implements the code that plays effects for the spec's events; `editor-automation` builds any content the project's effects ADR asks for (a data asset from the spec). After QA captures the effect, a second `vfx-lighting` task reviews the PNGs. Enabling Niagara is a plugin change: ADR first.
 - A content task that needs new C++ (a class, a property) depends on a `gameplay-cpp` task for it.
-- Statuses: `review` means implemented and built (the owner's report says so), waiting for its QA task; it becomes `done` when that QA passes (at close). `blocked` waits on the human.
+- Statuses: `awaiting-qa` means implemented and built (the owner's report says so), waiting for its QA task. When that QA task reports SUCCESS, set both the QA task and the task it checked `done` at once, not at close; a later fix iteration on the implementation sets it back to `in_progress`. `blocked` waits on the human. (Older task files may say `review`: treat it as `awaiting-qa`.)
 - Add a QA task for each implementation task: its own id (next number), `owner: qa-testing`, `depends_on` the implementation. `world-builder`, `vfx-lighting` and `asset-integration` tasks get no QA task of their own: re-run `check_level_spec` on a spec and `validate_catalog` on the catalog yourself, and look at the catalog's new entries with `search_catalog(pack=...)` (never read `Catalog/assets.json` whole: it is over a megabyte); the level's build is what QA verifies. Every task, QA included, reports to `Reports/tasks/<its own id>.md`. For requests touching several modules, add a `build-integration` task last (editor and game targets). When acceptance says it must work **in a packaged build**, the last task is `build-integration`: `build` the game target, `package`, `run_packaged_tests` (functional tests), `launch_test`.
 
 ## 2b. Review the plan (every change request)
@@ -75,7 +75,7 @@ Notes, links to ADRs, decisions.
 ## 3. Dispatch
 
 - Use the Agent tool with `subagent_type` `ueaio:<owner>` (`gameplay-cpp`, `ui-ux`, `editor-automation`, `qa-testing`, `build-integration`, `world-builder`, `asset-integration`, `vfx-lighting`). The prompt is short: the task id (`T-nnn`, required: the ADR hook reads it), the task file path, and anything the agent can't read itself. Set the task's `status: in_progress` first.
-- Dispatch only tasks whose `depends_on` are `done`. The exception is a QA task: it starts when the task it checks is in `review` (set that status when the implementation report says SUCCESS). C++ tasks may run in parallel only in worktrees (§3b); otherwise anything touching the same module runs one at a time, and **content tasks always run one at a time** (one warm editor, one editor lock; `catalog_assets` uses the warm editor too, so asset-integration tasks count as content tasks). If an agent reports `locked`, check `editor_status` and dispatch again when the lock is free.
+- Dispatch only tasks whose `depends_on` are `done`. The exception is a QA task: it starts when the task it checks is `awaiting-qa` (set that status when the implementation report says SUCCESS). C++ tasks may run in parallel only in worktrees (§3b); otherwise anything touching the same module runs one at a time, and **content tasks always run one at a time** (one warm editor, one editor lock; `catalog_assets` uses the warm editor too, so asset-integration tasks count as content tasks). If an agent reports `locked`, check `editor_status` and dispatch again when the lock is free.
 - When an agent returns, **read its report** `Reports/tasks/<id>.md`, not just its message. Check the VALIDATION lines yourself; if they're vague ("tests pass"), run `run_tests` with the task's filter to confirm.
 - **Dispatch agents in the foreground** (never `run_in_background`), and never end a turn while an agent is still running. Agents launched together in one message are all waited for. In a non-interactive run (`claude -p`, CI) a background agent is killed when you stop: its report is never written and the run looks finished when it isn't. If you resume a task whose agent was cut off, re-dispatch it in the foreground and wait for its report.
 
@@ -99,7 +99,7 @@ Two or more C++ tasks (`gameplay-cpp`, `ui-ux`) may run side by side, each in it
 ## 5. Close
 
 - **Diff review** when the request touched a `*.Build.cs`, `*.uproject`/`*.uplugin`, a public header (`Public/**`), or more than one module: call `git_diff(slug=<request slug>)` (ueaio-tools): it writes the unified diff of tracked and new files to `Reports/reviews/<YYYY-MM-DD>-<slug>.diff` and lists the changed files. Dispatch `ueaio:architect-reviewer` on that file, save its message as `…-diff.md`. CHANGES NEEDED goes through the fix loop (same 3-iteration limit), then review the new diff.
-- Set each finished task `status: done`.
+- Set each finished task `status: done` (anything still `awaiting-qa` whose QA passed).
 - Run `run_tests(smoke=true)` once more on the final state.
 - Write `Reports/requests/<YYYY-MM-DD>-<slug>.md`: request, tasks and their final status, reviews (plan and diff verdicts, rounds), ADRs accepted, validation summary, open issues.
 - **Commits**: agents never commit. Propose one commit (message + file list) per request. If `commit` is in `humanCheckpoints`, ask and wait; don't run git yourself unless the human says yes.
