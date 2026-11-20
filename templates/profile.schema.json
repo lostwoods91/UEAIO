@@ -124,7 +124,8 @@
       "type": "object",
       "properties": {
         "lfs": { "type": "boolean", "default": true },
-        "lockContent": { "type": "boolean", "default": true }
+        "lockContent": { "type": "boolean", "default": true },
+        "worktreesDir": { "type": "string", "description": "Folder for parallel C++ task worktrees (create_worktree), absolute or relative to the project root. Default: ../<project folder>.worktrees, outside the project so UBT and git status never see them." }
       },
       "additionalProperties": false
     },

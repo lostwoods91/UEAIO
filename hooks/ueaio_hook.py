@@ -8,6 +8,7 @@ Hooks:
   enforce-write-scope   PreToolUse  Write/Edit/MultiEdit/NotebookEdit
   restrict-engine-calls PreToolUse  Bash/PowerShell
   restrict-packaging    PreToolUse  ueaio-tools package / launch_test / run_packaged_tests / import_assets / migrate_assets
+                                    / create_worktree / integrate_worktree / remove_worktree
                                     (tools only certain agents may call; the name predates import_assets)
   guard-editor-python   PreToolUse  ueaio-tools run_python_in_editor (no direct file writes or processes)
   protect-profile       PreToolUse  Write/Edit/MultiEdit on .ueaio/project.json (writeScopes, humanCheckpoints)
@@ -32,6 +33,7 @@ from typing import Any
 
 PROFILE_REL = Path(".ueaio") / "project.json"
 LOCK_REL = Path(".ueaio") / "editor.lock"
+WORKTREES_REL = Path(".ueaio") / "cache" / "worktrees.json"  # written by ueaio-tools create_worktree
 BINARY_EXTS = (".uasset", ".umap", ".ubulk", ".uexp", ".upk")
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
@@ -107,6 +109,29 @@ def rel_to(root: Path, path_str: str, cwd: Path) -> str | None:
         return None
 
 
+def task_worktrees(root: Path) -> dict[str, Path]:
+    """Registered task worktrees (task id -> folder), from ueaio-tools' registry."""
+    try:
+        data = json.loads((root / WORKTREES_REL).read_text(encoding="utf-8"))
+        return {t: Path(e["path"]) for t, e in (data.get("worktrees") or {}).items()}
+    except (OSError, ValueError, KeyError, AttributeError, TypeError):
+        return {}
+
+
+def rel_in_worktree(root: Path, path_str: str, cwd: Path) -> tuple[str, str] | None:
+    """(task id, worktree-relative path) when the path is inside a registered task worktree."""
+    p = Path(path_str)
+    if not p.is_absolute():
+        p = cwd / p
+    p = p.resolve()
+    for task, folder in task_worktrees(root).items():
+        try:
+            return task, p.relative_to(folder.resolve()).as_posix()
+        except ValueError:
+            continue
+    return None
+
+
 def deny(reason: str) -> None:
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
@@ -164,8 +189,19 @@ def enforce_write_scope(data: dict[str, Any], root: Path, profile: dict[str, Any
     for path in tool_paths(data):
         rel = rel_to(root, path, cwd)
         if rel is None:
-            if agent is not None:
+            if agent is None:
+                continue
+            # A parallel C++ task writes in its worktree (create_worktree): the same scope applies,
+            # relative to the worktree root. Reports and other records stay in the main checkout.
+            in_wt = rel_in_worktree(root, path, cwd)
+            if in_wt is None:
                 deny(f"UEAIO: {who} may not write outside the project ({path}).")
+                return
+            task, wt_rel = in_wt
+            scope = [p for p in allowed if not p.startswith(f"{paths['reports']}/")]
+            if not matches_any(wt_rel, scope):
+                deny(f"UEAIO: {who} may not write {wt_rel} in {task}'s worktree. Allowed: "
+                     f"{', '.join(scope) or 'nothing'}. Reports go to the main checkout's {paths['reports']}/tasks/.")
                 return
             continue
         if not matches_any(rel, allowed):
@@ -183,6 +219,10 @@ PACKAGING_CALLERS = {
     "run_packaged_tests": {"build-integration", "qa-testing"},
     "import_assets": {"editor-automation"},
     "migrate_assets": {"editor-automation"},
+    # Worktrees for parallel C++ tasks: only the orchestrator creates, integrates and removes them.
+    "create_worktree": set(),
+    "integrate_worktree": set(),
+    "remove_worktree": set(),
 }
 
 

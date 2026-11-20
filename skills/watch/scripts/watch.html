@@ -99,7 +99,7 @@ async function refresh() {
   $("tasks").innerHTML = st.tasks.map((t) => `<tr>
       <td class="id">${esc(t.id)}</td>
       <td>${esc(t.title)}${t.note ? `<div class="note">${esc(t.note)}</div>` : ""}</td>
-      <td class="hide-sm">${esc(t.owner)}</td>
+      <td class="hide-sm">${esc(t.owner)}${t.worktree ? ' <span title="' + esc(t.worktree) + '">· worktree</span>' : ''}</td>
       <td>${pill(t.status)}</td>
       <td>${pill(t.report)}</td></tr>`).join("");
   const lock = st.lock ? `lock: ${esc(st.lock.task_id)} (${esc(st.lock.agent || "agent")})` : "lock free";

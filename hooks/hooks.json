@@ -17,7 +17,7 @@
         ]
       },
       {
-        "matcher": "mcp__plugin_ueaio_ueaio-tools__package|mcp__plugin_ueaio_ueaio-tools__launch_test|mcp__plugin_ueaio_ueaio-tools__run_packaged_tests|mcp__plugin_ueaio_ueaio-tools__import_assets|mcp__plugin_ueaio_ueaio-tools__migrate_assets",
+        "matcher": "mcp__plugin_ueaio_ueaio-tools__package|mcp__plugin_ueaio_ueaio-tools__launch_test|mcp__plugin_ueaio_ueaio-tools__run_packaged_tests|mcp__plugin_ueaio_ueaio-tools__import_assets|mcp__plugin_ueaio_ueaio-tools__migrate_assets|mcp__plugin_ueaio_ueaio-tools__create_worktree|mcp__plugin_ueaio_ueaio-tools__integrate_worktree|mcp__plugin_ueaio_ueaio-tools__remove_worktree",
         "hooks": [
           { "type": "command", "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/ueaio_hook.py\" restrict-packaging" }
         ]

@@ -8,17 +8,19 @@
 - Each agent ends with the standard report (below) and writes it to `Reports/tasks/<task-id>.md`.
 - Agents read before they write: existing code, ADRs, the task file and relevant reports.
 
-## Roster (core from phases 1–5, world and assets from phase 8)
+## Roster (core from phases 1–5, world and assets from phase 8, presentation from phase 9)
 
 | Agent | Model | Tools | Default write scope | Responsibility |
 |---|---|---|---|---|
 | **orchestrator** (main session) | Opus | all, filtered by hooks | `Tasks/`, `Docs/ADR/`, `Reports/` | Plan, dispatch, integrate, decide routing, talk to the human |
 | `ueaio:architect-reviewer` | Opus | Read, Grep, Glob, `ueaio-tools.profile_info` | none (returns a review) | Check every plan and risky diffs against ADRs, module boundaries, write scopes, conventions; flag risks; draft ADR text |
-| `ueaio:gameplay-cpp` | Sonnet (Opus for design-heavy tasks) | Read, Edit, Write, Grep, Glob, `ueaio-tools.build` | `Source/<RuntimeModule>/**`, `Source/<EditorModule>/**`, C++ tests | All runtime C++: components, attributes, movement, interaction, combat, AI controllers, AnimInstance logic, UI widgets in C++ |
+| `ueaio:gameplay-cpp` | Sonnet (Opus for design-heavy tasks) | Read, Edit, Write, Grep, Glob, `ueaio-tools.build` | `Source/<RuntimeModule>/**`, `Source/<EditorModule>/**`, C++ tests | All runtime C++: components, attributes, movement, interaction, combat, AI controllers, AnimInstance logic (UI goes to `ui-ux`) |
 | `ueaio:editor-automation` | Sonnet | Read, Write (scripts), `ueaio-tools.run_python_in_editor`, `query_assets`, `validate_assets`, `checkout_content`, `import_assets`, `migrate_assets`, `release_editor_lock`, `editor_status`, `python_api_stub` | `Scripts/Python/**`, `Content/**` **only via ueaio-tools** | Create/modify levels (from world-builder or orchestrator specs), actors, Data Assets, data-only Blueprints, materials, imports (`import_assets`); save and validate content |
 | `ueaio:build-integration` | Sonnet | `ueaio-tools.build`, `cook`, `package`, `launch_test`, Read | `Reports/build/**` | Official builds, UBT/UHT error triage, module dependency checks, cook/package, artifacts |
 | `ueaio:world-builder` (phase 8) | Opus | Read, Write, Edit (specs), `ueaio-tools.profile_info`, `query_assets`, `search_catalog`, `check_level_spec` | `Specs/levels/**`, `Specs/screenshots/**` | Decides *what* to build: level layouts, areas, POIs, paths, combat zones, lighting intent, screenshot bookmarks, from catalogued assets only; reviews the rendered screenshots of a built level. `editor-automation` builds the spec |
 | `ueaio:asset-integration` (phase 8) | Sonnet | Read, Write, Edit (catalog), `ueaio-tools.profile_info`, `query_assets`, `catalog_assets`, `search_catalog`, `plan_migration`, `validate_catalog`, `refresh_catalog_presence`, `check_level_spec`, `validate_assets` | `Catalog/**` | Catalogs packs in `Catalog/assets.json`, usually from asset library projects without importing them: collision, LODs, triangles, materials, skeletons, duplicates, source and licence as the human stated them; writes migration requests for library assets a task needs and verifies them after the human migrates; requests imports and fixes from `editor-automation`; never changes or deletes content |
+| `ueaio:ui-ux` (phase 9) | Sonnet | Read, Edit, Write, Grep, Glob, `ueaio-tools.build`, `run_tests`, `log_excerpt`, `profile_info` | `Source/<RuntimeModule>/Public/UI/**`, `Private/UI/**`, `Private/Tests/UI/**` | HUD, menus, CommonUI setup and input navigation as C++ widget trees (`ueaio:commonui`), bound to game state through events; presentation only; render-to-PNG tests |
+| `ueaio:vfx-lighting` (phase 9) | Opus | Read, Write, Edit (specs), `ueaio-tools.profile_info`, `query_assets`, `search_catalog`, `plan_migration` | `Specs/vfx/**` | Decides which catalogued Niagara system plays for which gameplay event (impacts, hits), scale, attachment, light flashes, lighting and post-process intent; reviews captures of the result. `gameplay-cpp` plays effects from its spec, `editor-automation` builds any content |
 | `ueaio:qa-testing` | Sonnet | Read, Write (tests), `ueaio-tools.run_tests`, `build`, `run_python_in_editor` (read-only checks), `validate_assets`, `query_assets`, `capture_screenshot`, `launch_test` (later) | `Tests/**`, test C++ in `Source/**/Tests/`, `Reports/qa/**` | Automated and functional tests, data validation, log scanning, screenshot review, regression checks, pass/fail reports |
 
 `gameplay-cpp` loads engine-level skills on demand: `ueaio:gameplay-cpp-patterns`, `ueaio:gas`, `ueaio:ue-build`, `ueaio:ue-testing`. UEAIO ships no genre skills (combat, enemy AI, inventory, ...): what a game's mechanics are comes from the target project's ADRs and code, not from the plugin.
@@ -35,12 +37,9 @@
 
 **qa-testing** never accepts "it compiles" as done. Every task must have verifiable acceptance criteria; if a task doesn't, QA reports it as BLOCKED back to the orchestrator.
 
-## Later agents (added when the core loop is proven)
+**ui-ux** writes UI only: widgets read state and react to events and never change gameplay state. A value the UI needs that gameplay code doesn't expose is a `gameplay-cpp` task. In a parallel task it works in its worktree like `gameplay-cpp`.
 
-| Agent | Phase | Role | Writes |
-|---|---|---|---|
-| `ueaio:ui-ux` | 9 | HUD, menus, CommonUI setup, input navigation | UI C++ + UI data assets |
-| `ueaio:vfx-lighting` | 9 | Niagara integration, impact feedback, lights, post-process, GPU cost | Via `editor-automation` requests and specs |
+**vfx-lighting** writes JSON only (`Specs/vfx/<name>.json`, format from the project's effects ADR) and, in a second dispatch, reviews QA's captures of the effect. Its library choices go through the migration checkpoint like world-builder's.
 
 **world-builder** writes JSON only (level and screenshot specs) and runs `check_level_spec` until it passes; it uses the `ueaio:level-design` skill. A second dispatch reviews QA's screenshots and judges each PNG against the layout. No QA task of its own: the build of its spec is what QA verifies.
 
@@ -80,7 +79,9 @@ Asset catalog (`Catalog/assets.json`, schema `templates/catalog.schema.json`):
 | Area | Owner | Collaborators |
 |---|---|---|
 | Architecture | orchestrator (decides) + architect-reviewer (checks) | all |
-| Gameplay C++ (all runtime code: mechanics, AI, animation logic, UI code) | gameplay-cpp | architect-reviewer |
+| Gameplay C++ (all runtime code: mechanics, AI, animation logic) | gameplay-cpp | architect-reviewer |
+| UI C++ (HUD, menus) | ui-ux | gameplay-cpp (getters, events) |
+| Visual feedback and lighting intent | vfx-lighting | gameplay-cpp, editor-automation, qa-testing |
 | Content changes | editor-automation | gameplay-cpp, world-builder, asset-integration |
 | Level design | world-builder | editor-automation, asset-integration, qa-testing |
 | Assets | asset-integration | editor-automation |

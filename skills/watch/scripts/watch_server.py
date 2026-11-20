@@ -96,7 +96,8 @@ def read_tasks(project: Path) -> list[dict[str, Any]]:
                 note = (f"task file still says {status}; " + note.strip()).rstrip("; ")
                 status = "awaiting-orchestrator"
         out.append({"id": tid, "title": _field(fm_text, "title"), "owner": _field(fm_text, "owner"),
-                    "status": status, "note": note.strip(), "report": report_status})
+                    "status": status, "note": note.strip(), "report": report_status,
+                    "worktree": _field(fm_text, "worktree") or None})
     return out
 
 

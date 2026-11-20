@@ -82,6 +82,9 @@ def test_full_onboarding_produces_valid_profile(tmp_path, capsys):
     profile = load(root)
     assert profile.data["modules"] == {"runtime": ["Game"], "editor": "GameEditor"}
     assert profile.data["writeScopes"]["gameplay-cpp"] == ["Source/Game/**", "Source/GameEditor/**"]
+    assert profile.data["writeScopes"]["ui-ux"] == ["Source/Game/Public/UI/**", "Source/Game/Private/UI/**",
+                                                    "Source/Game/Private/Tests/UI/**"]
+    assert profile.data["writeScopes"]["vfx-lighting"] == ["Specs/vfx/**"]
     assert profile.data["tests"]["smokeFilter"] == "Game.Smoke."
 
 

@@ -388,3 +388,26 @@ def test_guard_editor_python_reads_script_files(project):
     result = editor_python(project, script_path="Scripts/Python/bad.py")
     assert denied(result) and "open(..., 'w')" in result["hookSpecificOutput"]["permissionDecisionReason"]
     assert not denied(editor_python(project, script_path="Scripts/Python/missing.py"))
+
+
+def test_agent_writes_in_registered_worktree(project, tmp_path_factory):
+    wt = tmp_path_factory.mktemp("Game.worktrees") / "T-100"
+    wt.mkdir()
+    (project / ".ueaio" / "cache").mkdir()
+    (project / ".ueaio" / "cache" / "worktrees.json").write_text(json.dumps(
+        {"worktrees": {"T-100": {"path": wt.as_posix(), "touches": ["Source/Game/Private/UI/**"]}}}), encoding="utf-8")
+    assert write(project, str(wt / "Source/Game/Private/UI/Hud.cpp"), "ueaio:gameplay-cpp") is None
+    r = write(project, str(wt / "Catalog/assets.json"), "ueaio:gameplay-cpp")
+    assert denied(r) and "T-100's worktree" in r["hookSpecificOutput"]["permissionDecisionReason"]
+    assert denied(write(project, str(wt / "Reports/tasks/T-100.md"), "ueaio:gameplay-cpp"))  # reports: main
+    assert denied(write(project, str(wt.parent / "T-101" / "Source/Game/X.cpp"), "ueaio:gameplay-cpp"))
+    assert denied(run_hook("block-binary-assets", {"hook_event_name": "PreToolUse", "tool_name": "Write",
+                                                   "cwd": str(project), "agent_type": "ueaio:gameplay-cpp",
+                                                   "tool_input": {"file_path": str(wt / "Content/M.umap")}}))
+
+
+def test_worktree_tools_are_orchestrator_only(project):
+    for tool in ("create_worktree", "integrate_worktree", "remove_worktree"):
+        assert mcp_call(project, tool) is None
+        assert denied(mcp_call(project, tool, "ueaio:gameplay-cpp"))
+    assert mcp_call(project, "list_worktrees", "ueaio:gameplay-cpp") is None

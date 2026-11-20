@@ -234,6 +234,10 @@ def cmd_scaffold(args: argparse.Namespace) -> dict:
         "qa-testing": ["Tests/**", "Source/**/Tests/**", "Reports/qa/**"],
         "world-builder": ["Specs/levels/**", "Specs/screenshots/**"],
         "asset-integration": ["Catalog/**"],
+        # UI code lives in UI/ folders of the runtime modules (ui-ux); gameplay-cpp keeps the rest.
+        "ui-ux": [p for m in runtime for p in (f"Source/{m}/Public/UI/**", f"Source/{m}/Private/UI/**",
+                                                f"Source/{m}/Private/Tests/UI/**")],
+        "vfx-lighting": ["Specs/vfx/**"],
     }
     values = {
         "Project": name,

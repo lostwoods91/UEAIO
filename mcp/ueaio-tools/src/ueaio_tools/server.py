@@ -17,6 +17,7 @@ from .tools import diff as _diff
 from .tools import package as _package
 from .tools import project as _project
 from .tools import thumbnails as _thumbnails
+from .tools import worktree as _worktree
 from .tools.build import build as _build
 from .tools.logs import log_excerpt as _log_excerpt
 from .tools.python import run_python_in_editor as _run_python
@@ -35,9 +36,10 @@ If status is invalid_profile, run the ueaio:init skill.
 server = MCPServer(name="ueaio-tools", version=__version__, instructions=INSTRUCTIONS)
 
 
-async def _with_profile(fn: Callable[..., dict[str, Any]], *args: Any, **kwargs: Any) -> dict[str, Any]:
+async def _with_profile(fn: Callable[..., dict[str, Any]], *args: Any, worktree: str | None = None,
+                        **kwargs: Any) -> dict[str, Any]:
     try:
-        profile = load()
+        profile = _worktree.profile_for(load(), worktree)
     except ProfileError as exc:
         return envelope.make(envelope.INVALID_PROFILE, str(exc))
     try:
@@ -58,19 +60,23 @@ async def profile_info() -> dict[str, Any]:
 
 @server.tool()
 async def build(target: str | None = None, config: str | None = None, platform: str | None = None,
-                task_id: str | None = None) -> dict[str, Any]:
+                task_id: str | None = None, worktree: str | None = None) -> dict[str, Any]:
     """Compile a target with UnrealBuildTool.
 
     Defaults: the profile's editor target, buildConfigs.iterate and the first platform.
     Errors come back with file (relative to the project), line, compiler code and message.
     Building the editor target stops the warm editor first (it restarts on the next content call), and
     returns status "locked" while another task holds the editor lock. Pass your task_id if you hold it.
+    Builds in different worktrees queue behind each other (Build.bat allows one at a time).
+    worktree: your task id when the task file has a `worktree:` (a parallel C++ task); the call then runs in
+    that task's worktree instead of the main checkout.
     """
-    return await _with_profile(_build, target, config, platform, task_id)
+    return await _with_profile(_build, target, config, platform, task_id, worktree=worktree)
 
 
 @server.tool()
-async def run_tests(filter: str | None = None, smoke: bool = False, rendering: bool = False) -> dict[str, Any]:
+async def run_tests(filter: str | None = None, smoke: bool = False, rendering: bool = False,
+                    worktree: str | None = None) -> dict[str, Any]:
     """Run automation tests in a fresh headless editor.
 
     smoke=true runs the profile's fast smoke subset (tests.smokeFilter); use it after every task.
@@ -78,8 +84,10 @@ async def run_tests(filter: str | None = None, smoke: bool = False, rendering: b
     full name starts with that prefix; don't combine filter with smoke.
     Set rendering=true only for tests that need a GPU (screenshots, rendering checks).
     Build the editor target first after C++ changes.
+    worktree: your task id when the task file has a `worktree:` (a parallel C++ task); the call then runs in
+    that task's worktree instead of the main checkout.
     """
-    return await _with_profile(_run_tests, filter, rendering, smoke)
+    return await _with_profile(_run_tests, filter, rendering, smoke, worktree=worktree)
 
 
 @server.tool()
@@ -309,9 +317,12 @@ async def register_module(name: str, module_type: str, adr: str, owner: str = "g
 
 
 @server.tool()
-async def enable_plugin(name: str, adr: str) -> dict[str, Any]:
-    """Enable an engine or project plugin in the .uproject. Refused unless `adr` (ADR-nnnn) is accepted."""
-    return await _with_profile(_project.enable_plugin, name, adr)
+async def enable_plugin(name: str, adr: str, worktree: str | None = None) -> dict[str, Any]:
+    """Enable an engine or project plugin in the .uproject. Refused unless `adr` (ADR-nnnn) is accepted.
+    worktree: your task id when the task file has a `worktree:` (a parallel C++ task); the call then runs in
+    that task's worktree instead of the main checkout.
+    """
+    return await _with_profile(_project.enable_plugin, name, adr, worktree=worktree)
 
 
 @server.tool()
@@ -325,19 +336,54 @@ async def python_api_stub(regenerate: bool = False) -> dict[str, Any]:
 
 
 @server.tool()
-async def log_excerpt(log_path: str, pattern: str | None = None, max_lines: int = 200) -> dict[str, Any]:
-    """Return lines from a saved log under the project: lines matching the regex pattern, or the tail."""
-    return await _with_profile(_log_excerpt, log_path, pattern, max_lines)
+async def log_excerpt(log_path: str, pattern: str | None = None, max_lines: int = 200,
+                      worktree: str | None = None) -> dict[str, Any]:
+    """Return lines from a saved log under the project: lines matching the regex pattern, or the tail.
+    Pass the same `worktree` as the call that wrote the log."""
+    return await _with_profile(_log_excerpt, log_path, pattern, max_lines, worktree=worktree)
 
 
 @server.tool()
 async def git_diff(slug: str, base: str = "HEAD", paths: list[str] | None = None,
-                   include_reports: bool = False) -> dict[str, Any]:
+                   include_reports: bool = False, worktree: str | None = None) -> dict[str, Any]:
     """Write the uncommitted changes (tracked and new files, against base) as one unified diff to
     Reports/reviews/<date>-<slug>.diff for the diff review, and list the changed files with line counts.
     paths limits it to pathspecs; the reports folder is left out unless include_reports. Read-only on git.
     """
-    return await _with_profile(_diff.git_diff, slug, base, paths, include_reports)
+    return await _with_profile(_diff.git_diff, slug, base, paths, include_reports, worktree=worktree)
+
+
+@server.tool()
+async def create_worktree(task_id: str, touches: list[str]) -> dict[str, Any]:
+    """Orchestrator only. Create a detached git worktree (no branch) for a parallel C++ task, under
+    git.worktreesDir (default ../<project>.worktrees/<task id>). It starts from HEAD plus the main checkout's
+    uncommitted changes, except Content/ and the Tasks/Reports/ADR/Specs/Catalog folders. Refused when
+    `touches` (the task's globs) overlap another live worktree's. Write `worktree: <path>` in the task file;
+    the agent then builds and tests with worktree=<task id>. One cold build there takes about as long as a
+    clean build of the project's modules; the shared Zen DDC is used as in the main checkout."""
+    return await _with_profile(_worktree.create_worktree, task_id, touches)
+
+
+@server.tool()
+async def integrate_worktree(task_id: str) -> dict[str, Any]:
+    """Orchestrator only. Apply a task worktree's changes (against the state it started from) to the main
+    checkout's working tree. Applies only if every hunk applies cleanly; otherwise returns CONFLICT with git's
+    message and changes nothing. Nothing is staged or committed. `outside_touches` lists changed files the
+    task's touches don't cover: check them before going on."""
+    return await _with_profile(_worktree.integrate_worktree, task_id)
+
+
+@server.tool()
+async def remove_worktree(task_id: str, force: bool = False) -> dict[str, Any]:
+    """Orchestrator only. Delete a task's worktree after integrate_worktree (force=true drops changes that were
+    never integrated). No branch exists to delete."""
+    return await _with_profile(_worktree.remove_worktree, task_id, force)
+
+
+@server.tool()
+async def list_worktrees() -> dict[str, Any]:
+    """The live task worktrees: task id, path, touches, and when each was integrated."""
+    return await _with_profile(_worktree.list_worktrees)
 
 
 def main() -> None:

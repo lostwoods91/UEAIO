@@ -16,7 +16,7 @@ from typing import Any, Callable
 from . import envelope
 from .engine import EngineError
 from .profile import ProfileError, load
-from .tools import catalog, checkout, content, diff, package, project, thumbnails
+from .tools import catalog, checkout, content, diff, package, project, thumbnails, worktree
 from .tools.build import build
 from .tools.logs import log_excerpt
 from .tools.python import run_python_in_editor
@@ -52,6 +52,10 @@ TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "register_module": project.register_module,
     "enable_plugin": project.enable_plugin,
     "git_diff": diff.git_diff,
+    "create_worktree": worktree.create_worktree,
+    "integrate_worktree": worktree.integrate_worktree,
+    "remove_worktree": worktree.remove_worktree,
+    "list_worktrees": worktree.list_worktrees,
 }
 
 
@@ -67,6 +71,7 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("args must be a JSON object")
     try:
         profile = load(Path(a.project) if a.project else None)
+        profile = worktree.profile_for(profile, kwargs.pop("worktree", None))
         result = TOOLS[a.tool](profile, **kwargs)
     except ProfileError as exc:
         result = envelope.make(envelope.INVALID_PROFILE, str(exc))
