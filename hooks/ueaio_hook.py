@@ -8,11 +8,12 @@ Hooks:
   enforce-write-scope   PreToolUse  Write/Edit/MultiEdit/NotebookEdit
   restrict-engine-calls PreToolUse  Bash/PowerShell
   restrict-packaging    PreToolUse  ueaio-tools package / launch_test / run_packaged_tests / import_assets / migrate_assets
-                                    / create_worktree / integrate_worktree / remove_worktree
+                                    / create_worktree / integrate_worktree / remove_worktree / commit
                                     (tools only certain agents may call; the name predates import_assets)
   guard-editor-python   PreToolUse  ueaio-tools run_python_in_editor (no direct file writes or processes)
   protect-profile       PreToolUse  Write/Edit/MultiEdit on .ueaio/project.json (writeScopes, humanCheckpoints)
   require-adr-approval  PreToolUse  Agent/Task (main session dispatching an implementation agent)
+  record-dispatch       PreToolUse  Agent/Task (dispatch start per task id, for task_times)
   require-report        SubagentStop (reports; the architect-reviewer's VERDICT line; frees the editor lock)
   session-context       SessionStart
 
@@ -28,12 +29,14 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
 PROFILE_REL = Path(".ueaio") / "project.json"
 LOCK_REL = Path(".ueaio") / "editor.lock"
 WORKTREES_REL = Path(".ueaio") / "cache" / "worktrees.json"  # written by ueaio-tools create_worktree
+TIMES_REL = Path(".ueaio") / "cache" / "task-times.jsonl"   # dispatch starts and agent stops (task_times)
 BINARY_EXTS = (".uasset", ".umap", ".ubulk", ".uexp", ".upk")
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
@@ -132,6 +135,19 @@ def rel_in_worktree(root: Path, path_str: str, cwd: Path) -> tuple[str, str] | N
     return None
 
 
+def record_time(root: Path, entry: dict[str, Any]) -> None:
+    """Append one timing event. The orchestrator has no clock; hooks do (ueaio-tools task_times reads this)."""
+    now = time.time()
+    entry = {**entry, "t": round(now, 1), "at": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now))}
+    try:
+        path = root / TIMES_REL
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry) + "\n")
+    except OSError:
+        pass  # timing is a convenience; never fail the hook over it
+
+
 def deny(reason: str) -> None:
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
@@ -223,6 +239,8 @@ PACKAGING_CALLERS = {
     "create_worktree": set(),
     "integrate_worktree": set(),
     "remove_worktree": set(),
+    # Commits after the human's yes at the commit checkpoint: the orchestrator only.
+    "commit": set(),
 }
 
 
@@ -387,6 +405,22 @@ TASK_LINE = re.compile(r"^\s*TASK:\s*(?P<id>[A-Za-z]+-[\w.-]+)", re.MULTILINE)
 VERDICT_LINE = re.compile(r"^\s*\**VERDICT:?\**:?\s*(APPROVE|CHANGES NEEDED)\b", re.MULTILINE)
 
 
+def record_dispatch(data: dict[str, Any], root: Path, profile: dict[str, Any]) -> None:
+    """The orchestrator dispatches a UEAIO agent: note the start for every task id the prompt names.
+    A dispatch another hook denies leaves a start with no end; task_times pairs each end with the latest
+    start before it, so such a start is ignored."""
+    if data.get("tool_name") not in DISPATCH_TOOLS or agent_name(data) is not None:
+        return
+    ti = data.get("tool_input") or {}
+    target = str(ti.get("subagent_type") or "")
+    target = target.split(":", 1)[1] if target.startswith("ueaio:") else target
+    if target not in REPORTING_AGENTS:
+        return
+    ids = list(dict.fromkeys(TASK_ID.findall(f"{ti.get('description') or ''} {ti.get('prompt') or ''}")))
+    if ids:
+        record_time(root, {"event": "start", "tasks": ids, "agent": target})
+
+
 def require_verdict(data: dict[str, Any]) -> None:
     if VERDICT_LINE.search(data.get("last_assistant_message") or ""):
         return
@@ -454,6 +488,15 @@ def protect_profile(data: dict[str, Any], root: Path, profile: dict[str, Any]) -
              "Ask them; for a new module's write scope use ueaio-tools register_module with an accepted ADR.")
 
 
+def record_stop(root: Path, agent: str, task_id: str, reports: Path) -> None:
+    status = None
+    report = reports / f"{task_id}.md"
+    if report.is_file():
+        sm = re.search(r"^\s*STATUS:\s*(\S+)", report.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
+        status = sm.group(1) if sm else None
+    record_time(root, {"event": "end", "task": task_id, "agent": agent, "status": status})
+
+
 def require_report(data: dict[str, Any], root: Path, profile: dict[str, Any]) -> None:
     agent = agent_name(data)
     if agent == REVIEWER:
@@ -478,10 +521,13 @@ def require_report(data: dict[str, Any], root: Path, profile: dict[str, Any]) ->
                 problem = f"{report.relative_to(root).as_posix()} lacks {', '.join(missing)}."
     if problem is None:
         release_editor_lock(root, m["id"] if m else None)
+        record_stop(root, agent, m["id"], reports)
         return
     if data.get("stop_hook_active"):
         # Already asked once; don't loop. The orchestrator sees this and treats the task as unreported.
         release_editor_lock(root, m["id"] if m else None)
+        if m:
+            record_stop(root, agent, m["id"], reports)
         print(json.dumps({"systemMessage": f"UEAIO: {agent} finished without a valid report. {problem}"}))
         return
     print(json.dumps({"decision": "block", "reason":
@@ -527,6 +573,7 @@ HOOKS = {
     "guard-editor-python": guard_editor_python,
     "protect-profile": protect_profile,
     "require-adr-approval": require_adr_approval,
+    "record-dispatch": record_dispatch,
     "require-report": require_report,
     "session-context": session_context,
 }

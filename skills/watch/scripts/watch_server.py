@@ -75,8 +75,36 @@ def _field(fm: str, key: str) -> str:
     return m.group(1).strip() if m else ""
 
 
+def task_seconds(project: Path) -> dict[str, int]:
+    """Finished agent time per task from the hooks' timing log (.ueaio/cache/task-times.jsonl): each stop is
+    paired with the latest start for that task and agent (same rule as ueaio-tools task_times)."""
+    path = project / ".ueaio" / "cache" / "task-times.jsonl"
+    if not path.is_file():
+        return {}
+    events = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and isinstance(e.get("t"), (int, float)):
+            events.append(e)
+    starts: dict[tuple[str, str], float] = {}
+    totals: dict[str, int] = {}
+    for e in sorted(events, key=lambda e: e["t"]):
+        if e.get("event") == "start":
+            for tid in e.get("tasks") or []:
+                starts[(tid, e.get("agent"))] = e["t"]
+        elif e.get("event") == "end":
+            t0 = starts.pop((e.get("task"), e.get("agent")), None)
+            if t0 is not None:
+                totals[e["task"]] = totals.get(e["task"], 0) + round(e["t"] - t0)
+    return totals
+
+
 def read_tasks(project: Path) -> list[dict[str, Any]]:
     out = []
+    seconds = task_seconds(project)
     for f in sorted((project / "Tasks").glob("T-*.md")):
         fm = FRONTMATTER.match(f.read_text(encoding="utf-8", errors="replace"))
         if not fm:
@@ -101,7 +129,7 @@ def read_tasks(project: Path) -> list[dict[str, Any]]:
                 status = "awaiting-orchestrator"
         out.append({"id": tid, "title": _field(fm_text, "title"), "owner": _field(fm_text, "owner"),
                     "status": status, "note": note.strip(), "report": report_status,
-                    "worktree": _field(fm_text, "worktree") or None})
+                    "worktree": _field(fm_text, "worktree") or None, "seconds": seconds.get(tid)})
     return out
 
 

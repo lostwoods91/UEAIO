@@ -185,3 +185,14 @@ def test_tasks_of_the_current_request_only(tmp_path):
     assert [t["id"] for t in watch.build_state(root, sessions)["tasks"]] == ["T-003", "T-004", "T-005"]
     os.utime(sessions / "r3.jsonl", (900, 900))  # now r2 is the newest run and it planned its request
     assert [t["id"] for t in watch.build_state(root, sessions)["tasks"]] == ["T-003", "T-004"]
+
+
+def test_task_durations_from_timing_log(tmp_path):
+    root = project(tmp_path)
+    (root / ".ueaio" / "cache").mkdir()
+    (root / ".ueaio" / "cache" / "task-times.jsonl").write_text("\n".join(json.dumps(r) for r in [
+        {"event": "start", "tasks": ["T-001"], "agent": "gameplay-cpp", "t": 100},
+        {"event": "end", "task": "T-001", "agent": "gameplay-cpp", "t": 400},
+    ]) + "\n", encoding="utf-8")
+    tasks = {t["id"]: t for t in watch.read_tasks(root)}
+    assert tasks["T-001"]["seconds"] == 300 and tasks["T-002"]["seconds"] is None

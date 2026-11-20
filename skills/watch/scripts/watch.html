@@ -101,7 +101,7 @@ async function refresh() {
       <td>${esc(t.title)}${t.note ? `<div class="note">${esc(t.note)}</div>` : ""}</td>
       <td class="hide-sm">${esc(t.owner)}${t.worktree ? ' <span title="' + esc(t.worktree) + '">· worktree</span>' : ''}</td>
       <td>${pill(t.status)}</td>
-      <td>${pill(t.report)}</td></tr>`).join("");
+      <td>${pill(t.report)}${t.seconds != null ? `<div class="note">${Math.floor(t.seconds / 60)} min ${String(t.seconds % 60).padStart(2, "0")} s</div>` : ""}</td></tr>`).join("");
   const lock = st.lock ? `lock: ${esc(st.lock.task_id)} (${esc(st.lock.agent || "agent")})` : "lock free";
   $("editor").innerHTML = `<span class="pill ${st.warm_editor ? "s-in_progress" : "s-todo"}">warm editor ${st.warm_editor ? "running" : "stopped"}</span>
     <span class="pill ${st.lock ? "s-in_progress" : "s-todo"}">${lock}</span>`;

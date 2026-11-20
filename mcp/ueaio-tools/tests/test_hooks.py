@@ -411,3 +411,29 @@ def test_worktree_tools_are_orchestrator_only(project):
         assert mcp_call(project, tool) is None
         assert denied(mcp_call(project, tool, "ueaio:gameplay-cpp"))
     assert mcp_call(project, "list_worktrees", "ueaio:gameplay-cpp") is None
+
+
+def test_dispatch_and_stop_are_timed(project):
+    (project / "Tasks").mkdir()
+    (project / "Tasks" / "T-091-hit.md").write_text("---\nid: T-091\nadrs: []\n---\n", encoding="utf-8")
+    run_hook("record-dispatch", {"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": str(project),
+                                 "tool_input": {"subagent_type": "ueaio:gameplay-cpp", "description": "hit feedback",
+                                                "prompt": "Task T-091, file Tasks/T-091-hit.md"}})
+    run_hook("record-dispatch", {"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": str(project),
+                                 "tool_input": {"subagent_type": "ueaio:architect-reviewer", "prompt": "Review T-091"}})
+    (project / "Reports" / "tasks").mkdir(parents=True)
+    (project / "Reports" / "tasks" / "T-091.md").write_text("TASK: T-091\nSTATUS: SUCCESS\nVALIDATION: ok\n",
+                                                            encoding="utf-8")
+    assert run_hook("require-report", {"hook_event_name": "SubagentStop", "cwd": str(project),
+                                       "agent_type": "ueaio:gameplay-cpp",
+                                       "last_assistant_message": "TASK: T-091\nSTATUS: SUCCESS"}) is None
+    rows = [json.loads(l) for l in (project / ".ueaio" / "cache" / "task-times.jsonl").read_text().splitlines()]
+    assert [(r["event"], r.get("tasks") or r.get("task"), r["agent"]) for r in rows] == [
+        ("start", ["T-091"], "gameplay-cpp"), ("end", "T-091", "gameplay-cpp")]   # reviewer not timed
+    assert rows[1]["status"] == "SUCCESS" and rows[1]["t"] >= rows[0]["t"]
+
+
+def test_commit_is_orchestrator_only(project):
+    assert mcp_call(project, "commit") is None
+    assert denied(mcp_call(project, "commit", "ueaio:gameplay-cpp"))
+    assert mcp_call(project, "task_times", "ueaio:qa-testing") is None

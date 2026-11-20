@@ -18,6 +18,8 @@ from .tools import package as _package
 from .tools import project as _project
 from .tools import thumbnails as _thumbnails
 from .tools import worktree as _worktree
+from .tools import timing as _timing
+from .tools import commit as _commit
 from .tools.build import build as _build
 from .tools.logs import log_excerpt as _log_excerpt
 from .tools.python import run_python_in_editor as _run_python
@@ -378,6 +380,27 @@ async def remove_worktree(task_id: str, force: bool = False) -> dict[str, Any]:
     """Orchestrator only. Delete a task's worktree after integrate_worktree (force=true drops changes that were
     never integrated). No branch exists to delete."""
     return await _with_profile(_worktree.remove_worktree, task_id, force)
+
+
+@server.tool()
+async def task_times(task_ids: list[str]) -> dict[str, Any]:
+    """How long each task's agents ran, measured by the hooks (dispatch to report): per dispatch (fix
+    iterations are separate), the total per task, worktree created/integrated times, and how long tasks ran
+    side by side. Use these numbers in request reports instead of times agents state themselves."""
+    return await _with_profile(_timing.task_times, task_ids)
+
+
+@server.tool()
+async def commit(message: str, paths: list[str], approval: str, request: str | None = None) -> dict[str, Any]:
+    """Orchestrator only. Commit exactly `paths` (files or folders in the project) with `message`, after the
+    human approved this commit. `approval` is the human's own words from this conversation, quoted exactly;
+    it is written into `request` (the request report, Reports/requests/<file>.md) or else Reports/commits.md
+    before committing, and that file goes into the commit. Other changes stay uncommitted. Per-run output
+    (Reports/qa, Reports/screenshots, timestamped run folders, *.tmp) is refused when named and skipped
+    inside folders (`left_out`). Refuses paths outside the project, a detached HEAD and a merge or rebase in
+    progress. Never amends, pushes or creates a branch. Releases the LFS locks of
+    committed content when the project locks content."""
+    return await _with_profile(_commit.commit, message, paths, approval, request)
 
 
 @server.tool()
