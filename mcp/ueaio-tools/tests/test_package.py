@@ -91,3 +91,28 @@ def test_launch_test_map(tmp_path, monkeypatch):
     assert r["status"] == envelope.FAILED and [e["code"] for e in r["errors"]] == ["WRONG_MAP"]
     assert "instead of /Game/Maps/L_Village" in r["summary"]
     assert [e["code"] for e in package.launch_test(p, map="L_Village")["errors"]] == ["BAD_MAP"]
+
+
+def test_packaged_tests_write_run_record(tmp_path, monkeypatch):
+    p = make_project(tmp_path)
+    folder = package.package_dir(p, "Win64", "Development")
+    folder.mkdir(parents=True)
+    exe = folder / "Game.exe"
+    exe.write_bytes(b"MZ")
+    (folder / package.MANIFEST).write_text(json.dumps({"config": "Development", "commit": "abc", "dirty": []}),
+                                           encoding="utf-8")
+
+    def fake_run(cmd, log_path, *, cwd, timeout_s):
+        report = Path(next(a for a in cmd if a.startswith("-ReportExportPath=")).split("=", 1)[1])
+        report.mkdir(parents=True)
+        (report / "index.json").write_text(json.dumps({"tests": [
+            {"fullTestPath": "Game.Functional.Play.StartAndMove", "state": "Success", "entries": []}]}),
+            encoding="utf-8")
+        return package.runner.RunResult(0, False, 1.0, log_path)
+
+    monkeypatch.setattr(package.runner, "run", fake_run)
+    r = package.run_packaged_tests(p, rendering=True)
+    assert r["status"] == envelope.OK, r
+    [(run_dir, rec)] = package.packaged_test_runs(p)
+    assert rec["commit"] == "abc" and rec["config"] == "Development" and rec["rendering"] is True
+    assert rec["tests"] == [{"name": "Game.Functional.Play.StartAndMove", "state": "Success"}]

@@ -60,6 +60,34 @@ void UMyHUDWidget::BuildTree()
 - Layout: `UCanvasPanel` with anchors for a HUD; `UVerticalBox`/`UHorizontalBox` for groups; `USizeBox` to fix sizes. Text: `UCommonTextBlock` (or `UTextBlock`). Bars: `UProgressBar` (`SetPercent`, `SetFillColorAndOpacity`).
 - Keep colours, sizes and fonts in one place (constants or a style class); a styling ADR may move them to data assets later.
 
+### Buttons: build the tree *before* `Super::Initialize()`
+
+`UCommonButtonBase::Initialize` wraps `WidgetTree->RootWidget` in its internal Slate button and binds click, hover and focus **only if a root already exists**. The pattern above (Super first, then build) leaves a button that draws but can't be clicked, hovered or focused, and a test that calls the click handler directly still passes. So a C++ `UCommonButtonBase` subclass builds first:
+
+```cpp
+bool UMyButton::Initialize()
+{
+	if (!HasAnyFlags(RF_ClassDefaultObject))
+	{
+		if (!WidgetTree)
+		{
+			WidgetTree = NewObject<UWidgetTree>(this, TEXT("WidgetTree"), RF_Transient);   // UUserWidget would create it later
+		}
+		if (!WidgetTree->RootWidget)
+		{
+			BuildContent();   // size box, plate, label; sets WidgetTree->RootWidget
+		}
+	}
+	return Super::Initialize();   // now CommonUI finds the root and wraps it
+}
+```
+
+Test it: after `TakeWidget()`, the root widget is a `UCommonButtonInternalBase` and the Slate tree contains an `SCommonButton`; and click it with real Slate events (see Tests).
+
+## Input modes
+
+A screen that takes the mouse (`SetInputMode(FInputModeUIOnly())` or `FInputModeGameAndUI`, `SetShowMouseCursor(true)`) changes the **game viewport client**, which survives `OpenLevel`. Whatever hands control back must undo it: when a gameplay map starts for a local player with no screen up (the gameplay HUD's or the player controller's `BeginPlay`), `SetInputMode(FInputModeGameOnly())`, `SetShowMouseCursor(false)` and give focus back to the game viewport; do the same when a screen closes without travelling. Otherwise Slate focus stays on a destroyed widget and keys never reach the player. With activatable widgets, set each screen's `GetDesiredInputConfig()` and let the CommonUI action router apply it instead of calling `SetInputMode` by hand.
+
 ## Creating the HUD
 
 Options (the ADR picks one): an `AHUD` subclass that creates the widget in `BeginPlay` and adds it to the viewport; the player controller creating it in `BeginPlay` for the local player; or a CommonUI activatable-widget stack (`UCommonActivatableWidgetStack`) on a root layout for games with menus. In every case:
@@ -103,3 +131,18 @@ FImageUtils::SaveImageByExtension(*(FPaths::ProjectDir() / TEXT("Reports/screens
   Open the PNG with Read and say in the report what it shows (bar fill, text, position).
 
 - **In game:** a `<Project>.Functional.` test (game context, `ueaio:ue-testing`) that the local player has the HUD after `BeginPlay` and that it follows a real damage event.
+- **Clicks go through Slate**, never through the click handler: wait until the button has painted (non-zero `GetCachedGeometry()` size, a few frames), check the hit test at its centre reaches it, then send move, down and up. Needs a renderer (`FApp::CanEverRender()`); without one, warn that the click did not run.
+
+```cpp
+const FGeometry Geo = Button->GetCachedGeometry();
+const FVector2f Center = Geo.GetAbsolutePositionAtCoordinates(FVector2f(0.5f, 0.5f));
+FSlateApplication& App = FSlateApplication::Get();
+const FWidgetPath Path = App.LocateWindowUnderMouse(Center, App.GetInteractiveTopLevelWindows());
+Test->TestTrue(TEXT("hit test reaches the button"), Path.IsValid() && Path.ContainsWidget(Button->GetCachedWidget().Get()));
+const uint32 User = FSlateApplicationBase::CursorUserIndex, Pointer = FSlateApplicationBase::CursorPointerIndex;
+const FModifierKeysState Mods = App.GetModifierKeys();
+const TSet<FKey> None; TSet<FKey> Left; Left.Add(EKeys::LeftMouseButton);
+App.ProcessMouseMoveEvent(FPointerEvent(User, Pointer, Center, FVector2f(App.GetCursorPos()), None, FKey(), 0.f, Mods));
+App.ProcessMouseButtonDownEvent(nullptr, FPointerEvent(User, Pointer, Center, Center, Left, EKeys::LeftMouseButton, 0.f, Mods));
+App.ProcessMouseButtonUpEvent(FPointerEvent(User, Pointer, Center, Center, None, EKeys::LeftMouseButton, 0.f, Mods));
+```

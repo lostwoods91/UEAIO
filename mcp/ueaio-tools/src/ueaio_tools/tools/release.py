@@ -5,7 +5,9 @@ keeping the one the human approved.
   and the manifests package() writes, and lists PASS / WARN / FAIL items: the release config and the test
   config are packaged from the current commit with nothing changed since, the version is set, the start map
   is the game default map, every release map is cooked, cooked maps outside the release are known, cook
-  warnings and size are within limits. The run-time checks (packaged tests, launch tests) are the
+  warnings and size are within limits, and the play-through tests (`release.playthroughTests`: tests that
+  play from the start map through real input) passed in a packaged run with a renderer on the test package
+  from the current commit. The other run-time checks (the rest of the packaged tests, launch tests) are the
   build-integration agent's tool calls; the checklist template brings both together.
 - approve_release: the orchestrator's last step after the human said yes at the `package-release`
   checkpoint. Re-runs release_check, copies the release package to Saved/UEAIO/Releases/<version>-<platform>-
@@ -22,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import envelope, ini
+from ..parsers import automation
 from ..profile import Profile
 from . import package as pkg
 
@@ -77,6 +80,45 @@ def _check_package(profile: Profile, items: list[dict[str, Any]], platform: str,
     return manifest | {"build_path": profile.rel(exe), "folder": profile.rel(folder)}
 
 
+def _matches(name: str, wanted: str) -> bool:
+    """A play-through entry is a full test name, or a prefix ending with '.' for a group of tests."""
+    return name.startswith(wanted) if wanted.endswith(".") else name == wanted
+
+
+def _check_playthrough(profile: Profile, items: list[dict[str, Any]], rel: dict[str, Any], test_config: str,
+                       head: str | None) -> None:
+    check = "play-through"
+    wanted = [w.strip() for w in rel.get("playthroughTests") or [] if w.strip()]
+    if not wanted:
+        _item(items, check, FAIL, "release.playthroughTests is empty: name the packaged functional tests that play "
+                                  "the game from the start map through real input (Slate mouse and key events, no "
+                                  "test hooks), such as clicking Start and moving the player")
+        return
+    for run_dir, rec in pkg.packaged_test_runs(profile):
+        if rec.get("commit") != head or rec.get("config") != test_config or not rec.get("rendering"):
+            continue
+        tests = rec.get("tests") or []
+        found = {w: [t for t in tests if _matches(str(t.get("name", "")), w)] for w in wanted}
+        if not all(found.values()):
+            continue
+        ran = [t for group in found.values() for t in group]
+        bad = [f"{t['name']}: {t.get('state')}" for t in ran if t.get("state") not in automation.PASSING]
+        noisy = [f"{t['name']}: {t['warnings']} warning(s)" for t in ran if t.get("warnings")]
+        where = profile.rel(run_dir)
+        if bad:
+            _item(items, check, FAIL, f"{len(bad)} of {len(ran)} failed in {where}: {', '.join(bad[:5])}")
+        elif noisy:
+            _item(items, check, WARN, f"{len(ran)} passed in {where} with warnings (check none is a skip): "
+                                      f"{', '.join(noisy[:5])}")
+        else:
+            _item(items, check, PASS, f"{len(ran)} passed with a renderer in {where}: "
+                                      f"{', '.join(t['name'] for t in ran[:5])}")
+        return
+    _item(items, check, FAIL, f"no packaged test run with a renderer on the {test_config} package from "
+                              f"{str(head)[:10]} includes {', '.join(wanted)}: "
+                              f"run_packaged_tests(config={test_config}, rendering=true) with a filter that covers them")
+
+
 def release_check(profile: Profile, platform: str | None = None) -> dict[str, Any]:
     d = profile.data
     rel = d.get("release") or {}
@@ -106,6 +148,9 @@ def release_check(profile: Profile, platform: str | None = None) -> dict[str, An
         m = _check_package(profile, items, platform, cfg, role, head, dirty, rel)
         if m:
             packages[cfg] = m
+
+    if test_config not in ("Shipping", "Test"):
+        _check_playthrough(profile, items, rel, test_config, head)
 
     version = pkg.project_version(profile)
     if not version:

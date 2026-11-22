@@ -12,6 +12,8 @@
   running at the end and left no new crash report; the map is proved in a non-Shipping package.
 - package() writes ueaio-package.json next to the package (commit, dirty paths, config, version, cook
   warnings) so release_check can tell whether a package matches the current commit.
+- run_packaged_tests writes ueaio-run.json in its run folder (the package's commit and config, the filter,
+  rendering, each test's state) so release_check can find the play-through tests' latest packaged run.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from ..parsers import automation, editor_log, uat
 from ..profile import Profile
 
 PACKAGE_TIMEOUT_S = 3 * 60 * 60
+RUN_RECORD = "ueaio-run.json"
 CRITICAL = re.compile(r"(Fatal error|Assertion failed|Ensure condition failed|Unhandled Exception|=== Critical error ===)",
                       re.IGNORECASE)
 
@@ -93,12 +96,20 @@ def read_manifest(folder: Path) -> dict[str, Any] | None:
         return None
 
 
-def exe_config(exe: Path) -> str | None:
-    """The build configuration of a packaged game, from its manifest or its binaries' names."""
+def exe_manifest(exe: Path) -> dict[str, Any] | None:
+    """The manifest of the package a game exe belongs to, if package() wrote one."""
     for folder in (exe.parent, exe.parent.parent):
         m = read_manifest(folder)
-        if m and m.get("config"):
-            return str(m["config"])
+        if m:
+            return m
+    return None
+
+
+def exe_config(exe: Path) -> str | None:
+    """The build configuration of a packaged game, from its manifest or its binaries' names."""
+    m = exe_manifest(exe)
+    if m and m.get("config"):
+        return str(m["config"])
     for cfg in ("Shipping", "Test", "DebugGame"):
         if exe.stem.endswith(f"-{cfg}") or any(exe.parent.glob(f"*/Binaries/*/*-{cfg}.exe")):
             return cfg
@@ -207,6 +218,7 @@ def run_packaged_tests(profile: Profile, filter: str | None = None, build_path: 
                              "out of it. Run the packaged tests in a Development package.",
                              errors=[envelope.error(None, None, "NO_AUTOMATION", profile.rel(exe))])
     run_dir = runner.new_run_dir(profile.reports_dir, "packaged-tests")
+    started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     report_dir = run_dir / "automation"
     log_path = run_dir / "game.log"
     cmd = _game_cmd(exe, log_path, [f"-ExecCmds=Automation RunTests {test_filter}",
@@ -215,6 +227,12 @@ def run_packaged_tests(profile: Profile, filter: str | None = None, build_path: 
     res = runner.run(cmd, run_dir / "stdout.log", cwd=exe.parent, timeout_s=profile.data["tests"]["timeoutSeconds"])
     text = runner.read_text(log_path)
     report = automation.load(report_dir)
+    manifest = exe_manifest(exe) or {}
+    _write_run_record(run_dir, {
+        "filter": test_filter, "build_path": profile.rel(exe), "config": built or manifest.get("config"),
+        "commit": manifest.get("commit"), "dirty": manifest.get("dirty") or [], "rendering": rendering,
+        "ran_at": started, "timed_out": res.timed_out,
+        "tests": [t.as_dict() for t in report.tests] if report else []})
     index = report_dir / "index.json"
     common: dict[str, Any] = dict(artifacts=[profile.rel(log_path)] + ([profile.rel(index)] if index.is_file() else []),
                                   duration_s=res.duration_s, log_path=profile.rel(log_path), filter=test_filter,
@@ -240,6 +258,21 @@ def run_packaged_tests(profile: Profile, filter: str | None = None, build_path: 
                + f" (filter '{test_filter}')")
     return envelope.make(envelope.OK if ok else envelope.FAILED, summary, errors=errors,
                          tests=[t.as_dict() for t in report.tests][:100], **common)
+
+
+def _write_run_record(run_dir: Path, record: dict[str, Any]) -> None:
+    (run_dir / RUN_RECORD).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+
+
+def packaged_test_runs(profile: Profile) -> list[tuple[Path, dict[str, Any]]]:
+    """(run folder, ueaio-run.json) for every recorded packaged test run, newest first."""
+    runs = []
+    for path in (profile.reports_dir / "packaged-tests").glob(f"*/{RUN_RECORD}"):
+        try:
+            runs.append((path.parent, json.loads(path.read_text(encoding="utf-8"))))
+        except (OSError, ValueError):
+            continue
+    return sorted(runs, key=lambda r: (str(r[1].get("ran_at") or ""), r[0].name), reverse=True)
 
 
 def _map_package(map: str) -> str | None:

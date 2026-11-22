@@ -41,7 +41,7 @@ def make_repo(tmp_path, checkpoints=("commit", "package-release"), release_cfg=N
     (root / ".ueaio").mkdir()
     rel = release_cfg if release_cfg is not None else {
         "config": "Shipping", "testConfig": "Development", "maps": ["/Game/Maps/L_Menu", "/Game/Maps/L_A"],
-        "extraCookedMaps": ["/Game/Test/L_T"]}
+        "extraCookedMaps": ["/Game/Test/L_T"], "playthroughTests": ["Game.Functional.Play."]}
     (root / ".ueaio" / "project.json").write_text(json.dumps({
         "schemaVersion": 1, "name": "Game", "uproject": "Game.uproject", "engine": {"root": "C:/UE"},
         "humanCheckpoints": list(checkpoints), "release": rel}), encoding="utf-8")
@@ -68,6 +68,19 @@ def fake_package(p, config, warnings=0, lines=None):
         (folder / "Game/Binaries/Win64/Game-Win64-Shipping.exe").write_bytes(b"MZ")
     package.write_manifest(p, folder, "Win64", config, exe, warnings, lines or [], 12)
     return folder
+
+
+PLAY = [{"name": "Game.Functional.Play.StartAndMove", "state": "Success"}]
+
+
+def fake_run(p, config="Development", tests=None, rendering=True, commit=None, stamp="2026-11-20T120000"):
+    run_dir = p.reports_dir / "packaged-tests" / stamp
+    run_dir.mkdir(parents=True)
+    head = commit or git(p.root, "rev-parse", "HEAD").strip()
+    package._write_run_record(run_dir, {"filter": "Game.Functional.", "config": config, "commit": head,
+                                        "rendering": rendering, "ran_at": stamp,
+                                        "tests": PLAY if tests is None else tests})
+    return run_dir
 
 
 def statuses(result):
@@ -160,12 +173,44 @@ def test_release_check_ready(tmp_path):
     p = make_repo(tmp_path)
     fake_package(p, "Shipping")
     fake_package(p, "Development")
+    fake_run(p)
     r = release.release_check(p)
     assert r["status"] == envelope.OK, r["items"]
     assert r["version"] == "0.1.0" and r["config"] == "Shipping" and r["test_config"] == "Development"
     assert r["build_path"] == "Saved/UEAIO/Packages/Win64-Shipping/Game.exe"
     assert r["checklist"] == "Reports/release/0.1.0.md"
     assert statuses(r)["other cooked maps"] == release.PASS   # L_S was removed with -MapsToCook
+    assert "Game.Functional.Play.StartAndMove" in next(i for i in r["items"] if i["check"] == "play-through")["detail"]
+
+
+def test_release_check_playthrough(tmp_path):
+    p = make_repo(tmp_path)
+    fake_package(p, "Shipping")
+    fake_package(p, "Development")
+    assert statuses(release.release_check(p))["play-through"] == release.FAIL          # no run at all
+    fake_run(p, rendering=False, stamp="2026-11-20T100000")                             # headless: not proof
+    fake_run(p, config="Shipping", stamp="2026-11-20T100100")                           # wrong package
+    fake_run(p, commit="0" * 40, stamp="2026-11-20T100200")                             # older commit
+    fake_run(p, tests=[{"name": "Game.Functional.Other", "state": "Success"}], stamp="2026-11-20T100300")
+    r = release.release_check(p)
+    assert statuses(r)["play-through"] == release.FAIL and r["status"] == envelope.FAILED
+    fake_run(p, tests=[{"name": "Game.Functional.Play.StartAndMove", "state": "Fail"}], stamp="2026-11-20T110000")
+    assert statuses(release.release_check(p))["play-through"] == release.FAIL
+    fake_run(p, tests=[{"name": "Game.Functional.Play.StartAndMove", "state": "Success", "warnings": 1}],
+             stamp="2026-11-20T120000")
+    assert statuses(release.release_check(p))["play-through"] == release.WARN           # newest matching run wins
+    fake_run(p, stamp="2026-11-20T130000")
+    assert statuses(release.release_check(p))["play-through"] == release.PASS
+
+
+def test_release_check_without_playthrough_tests(tmp_path):
+    p = make_repo(tmp_path, release_cfg={"config": "Shipping", "testConfig": "Development",
+                                         "maps": ["/Game/Maps/L_Menu", "/Game/Maps/L_A"]})
+    fake_package(p, "Shipping")
+    fake_package(p, "Development")
+    fake_run(p)
+    item = next(i for i in release.release_check(p)["items"] if i["check"] == "play-through")
+    assert item["status"] == release.FAIL and "playthroughTests is empty" in item["detail"]
 
 
 def test_release_check_failures(tmp_path):
@@ -215,6 +260,7 @@ def ready(tmp_path, **kw):
     p = make_repo(tmp_path, **kw)
     fake_package(p, "Shipping")
     fake_package(p, "Development")
+    fake_run(p)
     (p.root / "Reports/release").mkdir(parents=True)
     (p.root / "Reports/release/0.1.0.md").write_text("# Release 0.1.0\n", encoding="utf-8")
     return p

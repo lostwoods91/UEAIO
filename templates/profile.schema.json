@@ -151,6 +151,7 @@
         "testConfig": { "enum": ["Debug", "DebugGame", "Development", "Test", "Shipping"], "description": "Where the packaged tests run when config strips automation (Shipping); default config" },
         "maps": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Maps the release ships, start map (GameDefaultMap) first" },
         "extraCookedMaps": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Other cooked maps that are expected, such as test maps the packaged tests need" },
+        "playthroughTests": { "type": "array", "items": { "type": "string" }, "default": [], "description": "Packaged functional tests that play the game from the start map through real input (Slate mouse and key events, no test hooks): full test names, or a prefix ending with '.'. release_check requires them to pass in a packaged run with a renderer from the current commit" },
         "maxCookWarnings": { "type": "integer", "minimum": 0, "default": 0 },
         "maxSizeMB": { "type": "integer", "minimum": 1 }
       },

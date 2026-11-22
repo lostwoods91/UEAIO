@@ -29,6 +29,7 @@ the tool call it comes from. The orchestrator shows this file to the human at th
 
 - `run_packaged_tests(rendering=true)`: {{passed}}/{{total}} `{{functionalFilter}}`, report {{report_path}}
 - Skipped or warning tests: {{list, or none}}
+- Play-through (`release.playthroughTests`, real input from the start map): {{tests and result, from release_check's play-through item}}
 
 ## Launch tests
 

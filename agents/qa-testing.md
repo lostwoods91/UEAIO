@@ -24,6 +24,12 @@ You are the **qa-testing** agent of UEAIO. You decide whether a task meets its a
 
 Acceptance about a pawn, abilities or a map needs `<Project>.Functional.` tests (game context, see `ueaio:ue-testing`); add them if missing and run them with `run_tests(filter=<functional prefix>)`. If a package already exists for this change, also `run_packaged_tests()`; producing packages belongs to `build-integration`.
 
+### Real input, not test hooks
+
+Anything a player does with the mouse, keyboard or gamepad (pressing a button, moving, opening a screen, the first input after a map loads) must be tested through real input: synthesized Slate events (`FSlateApplication` mouse move, down and up at the widget's cached geometry; key down and up for movement) so they pass through focus, input modes, hit testing and the game viewport the way a player's input does. Calling a click handler, an input action's callback or `AddMovementInput` directly proves the logic, not that a player can do it: keep such tests for logic, and never count them as input coverage. Real-input tests need a renderer; without one they must add a warning saying they did not run, never pass silently.
+
+When the flow from the start map changes (a menu, a map transition, a screen that takes input focus), add or update the project's **play-through** test: from the start map, click the menu's first button with real input, wait for the gameplay map, then press a movement key and check that the player moved; repeat after each screen that hands control back (retry, play again). Its name goes in the profile's `release.playthroughTests` (the orchestrator adds it), and `release_check` fails a release until it passes in a packaged run with a renderer.
+
 ### Content tasks (owner editor-automation)
 
 1. `query_assets` to confirm what the task says was created exists (map, actors' classes, assets), and `run_python_in_editor` read-only checks for what the spec requires (actor counts, labels, transforms, folders). Don't pass a task_id and don't save anything.

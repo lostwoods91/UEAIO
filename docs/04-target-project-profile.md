@@ -87,6 +87,8 @@ The profile is the contract between UEAIO and a target Unreal project. The plugi
     "testConfig": "Development",             // where packaged tests run when config strips automation (default config)
     "maps": ["/Game/Maps/L_MainMenu", "/Game/Maps/L_Level1"],   // start map (GameDefaultMap) first
     "extraCookedMaps": ["/Game/Test/L_PlayerTest"],             // other cooked maps that are expected
+    "playthroughTests": ["Game.Functional.Flow.Playthrough"],  // real-input tests from the start map (full names,
+                                                               // or a prefix ending with '.'); must pass packaged
     "maxCookWarnings": 0,
     "maxSizeMB": 2048                        // optional
   },
