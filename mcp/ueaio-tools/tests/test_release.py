@@ -120,7 +120,7 @@ def test_manifest_and_exe_config(tmp_path):
 
 def test_rendering_flag():
     cmd = package._game_cmd(Path("G.exe"), Path("g.log"), ["/Game/M"], rendering=True)
-    assert "-nullrhi" not in cmd and "-windowed" in cmd and "-ResX=1280" in cmd
+    assert "-nullrhi" not in cmd and "-RenderOffscreen" in cmd and "-windowed" not in cmd and "-ResX=1280" in cmd
     assert "-nullrhi" in package._game_cmd(Path("G.exe"), Path("g.log"), [])
 
 

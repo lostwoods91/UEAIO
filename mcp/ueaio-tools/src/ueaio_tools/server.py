@@ -299,8 +299,8 @@ async def run_packaged_tests(filter: str | None = None, build_path: str | None =
 
     Only tests flagged EAutomationTestFlags::ClientContext exist in a packaged build, and none in Shipping or
     Test packages (refused). Uses the latest package of `config` (default buildConfigs.iterate) unless
-    build_path is given. rendering=true runs with a real renderer in a 1280x720 window instead of -nullrhi
-    (for tests that check rendered components such as Niagara). Results come from the automation report.
+    build_path is given. rendering=true runs with a real renderer offscreen (-RenderOffscreen, 1280x720, no window) instead of
+    -nullrhi (rendered components such as Niagara, real-input tests). Results come from the automation report.
     """
     return await _with_profile(_package.run_packaged_tests, filter, build_path, rendering, config)
 

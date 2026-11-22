@@ -184,7 +184,9 @@ def _resolve_exe(profile: Profile, build_path: str | None,
 
 
 def _game_cmd(exe: Path, log_path: Path, extra: list[str], rendering: bool = False) -> list[str]:
-    display = ["-windowed", "-ResX=1280", "-ResY=720"] if rendering else ["-nullrhi"]
+    # -RenderOffscreen: a real GPU renderer with no window on the desktop, so a person using the machine can't
+    # steal focus from or move the mouse over real-input tests (they failed at random in a visible window)
+    display = ["-RenderOffscreen", "-ResX=1280", "-ResY=720"] if rendering else ["-nullrhi"]
     return [str(exe), *extra, "-unattended", *display, "-nosound", "-nosplash", "-log", f"-abslog={log_path}"]
 
 
