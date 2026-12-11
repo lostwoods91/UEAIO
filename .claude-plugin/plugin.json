@@ -3,5 +3,6 @@
   "version": "0.1.0",
   "description": "Unreal Engine AI Orchestrator: specialized agents and a typed tool layer to develop Unreal projects headlessly (build, test, content via Unreal APIs).",
   "author": { "name": "Loris De Marchi" },
+  "license": "MIT",
   "keywords": ["unreal", "unreal-engine", "gamedev", "orchestration", "mcp"]
 }

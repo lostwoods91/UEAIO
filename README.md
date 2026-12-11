@@ -64,6 +64,10 @@ Then run `/ueaio:init` once to create the profile, and ask for features in plain
 
 The design documentation starts at [docs/README.md](docs/README.md): architecture, agents, the MCP tool layer, enforcement, the request workflow, how each asset type is authored headlessly, and the roadmap.
 
+## License
+
+[MIT](LICENSE)
+
 ## Author
 
 Loris De Marchi, Unreal Engine developer — [LinkedIn](https://www.linkedin.com/in/loris-de-marchi)
